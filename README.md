@@ -100,10 +100,12 @@ OpenProcess failed: 5：Windows权限拒绝。接受助手UAC提示；仍失败�
 评分>=110
 ```
 
-## 源码构建
+## 免责声明
 
-源码需要 Python 3.12、Rust/Tauri 构建环境及 WebView2。桌面构建：`tools/build_tauri_desktop.ps1`；开发启动：`启动_Stellarry_GNAT星球勘测器.cmd`。
+《No Man's Sky》及相关名称均为其所有者所有。Stellarry_GNAT 是一个独立的社区项目，与 Hello Games 无任何关联或认可。
 
-保护发布：`tools/build_tauri_protected.ps1`。构建时的后台服务是中间产物，最终嵌入单一主 EXE，不单独分发。源码打包：`tools/package_source_release.ps1`。
+## 支持作者
 
-主要目录：`desktop` 原生桌面窗口与托盘；`web` 页面；`stellarry_gnat/framework` 模板；`runtime` 游戏连接与校准；`search` 勘测任务；`storage` 数据库；`ui` 本地接口；`native_runtime` 原生组件；`tools` 构建和测试。
+[爱发电主页](https://afdian.com/a/Stellarry)
+
+如果觉得工具有帮助可以请作者喝杯奶茶，非常感谢。

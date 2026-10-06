@@ -1,0 +1,523 @@
+Stellarry_GNAT星球勘测器
+JSON 评分版本与筛选器制作教程
+
+一、JSON 与中文 TXT 的区别
+
+JSON 与中文 TXT 使用同一套字段白名单。当前游戏运行时不支持的字段，改成 JSON 也不能绕过校验。两者都是正式支持的模板格式。
+
+JSON 的优势是规则表达能力更强：
+
+1. 可以用 all、any、not 构造任意层级的“并且、或者、非”。
+2. 可以直接使用 eq、ne、gt、gte、lt、lte、in、not_in、truthy、falsy、subset、disjoint。
+3. 可以精确表达中文 TXT 暂时没有快捷写法的复杂条件。
+4. 导入后仍会编译为评分版本与筛选器的交集计划；可提前淘汰的条件会优先执行，评分和评级条件会后置，优化不会改变逻辑结果。
+
+如果条件简单，优先使用中文 TXT；需要复杂的“或、非、集合判断”时再使用 JSON。
+
+二、通用文件规则
+
+1. 文件使用 UTF-8 或 UTF-8 BOM 编码，扩展名必须为 .json。
+2. 文件不得超过 256KB。
+3. JSON 不允许 // 注释、# 注释、尾随逗号或单引号。
+4. id 必须为 2至64 位小写字母、数字、点、横线或下划线。
+5. label 必须为 1至32 个字符。
+6. 同类模板 id 不能重复；复制模板后必须修改内部 id，只改文件名无效。
+7. required_fields 不需要手写。程序会从规则中重新计算并覆盖该字段。
+8. 在主界面的评分版本或筛选器选项中点击“＋”导入。校验失败时不会保存半成品。
+
+三、筛选器顶层结构
+
+{
+  "schema": "stellarry-gnat-filter-v1",
+  "id": "custom.filter",
+  "label": "自定义筛选器",
+  "description": "筛选器说明",
+  "scoring_profile": "v1.6.8",
+  "rule": {
+    "always": true
+  }
+}
+
+字段含义：
+
+- schema：必须为 stellarry-gnat-filter-v1。
+- id：筛选器唯一编号。
+- label：界面显示名称。
+- description：说明文字，可以为空字符串。
+- scoring_profile：兼容的评分版本 id；写 * 表示兼容所有评分版本。
+- rule：筛选规则，只能有一个根规则。
+
+“兼容所有评分版本”只表示模板可以与任意评分版本组合；如果 rule 使用 flags.*，所选评分版本和当前游戏运行时仍必须能提供对应事实。
+
+四、组合规则
+
+1. 全部满足（并且）
+
+{
+  "all": [
+    {"field": "category", "op": "eq", "value": "浮花"},
+    {"field": "score", "op": "gte", "value": 100}
+  ]
+}
+
+2. 任一满足（或者）
+
+{
+  "any": [
+    {"field": "grass_colour_family", "op": "eq", "value": "White / pale neutral"},
+    {"field": "grass_colour_family", "op": "eq", "value": "Pink / magenta"}
+  ]
+}
+
+3. 条件不成立（非）
+
+{
+  "not": {
+    "field": "flags.flying_worm",
+    "op": "truthy"
+  }
+}
+
+4. 永远通过
+
+{"always": true}
+
+all、any、not 每个对象中只能出现其中一个，不能再混入 field 或其他键。all 和 any 必须包含至少一条规则；not 后面直接放一条规则对象。它们可以任意嵌套。
+
+五、判断规则结构
+
+普通判断写法：
+
+{
+  "field": "score",
+  "op": "gte",
+  "value": 100
+}
+
+布尔判断写法：
+
+{
+  "field": "flags.stormless",
+  "op": "truthy"
+}
+
+除 truthy 和 falsy 外，其余运算符都必须写 value。
+
+六、支持的运算符
+
+- eq：等于。
+- ne：不等于。
+- gt：大于。
+- gte：大于或等于。
+- lt：小于。
+- lte：小于或等于。
+- in：字段值存在于 value 数组中。
+- not_in：字段值不存在于 value 数组中。
+- truthy：字段为真；不写 value。
+- falsy：字段为假；不写 value。
+- subset：星球返回的集合非空，且全部元素都在 value 白名单中。
+- disjoint：星球返回的集合与 value 黑名单没有任何交集。
+
+in 与 not_in 判断“单个字段值是否属于数组”；subset 与 disjoint 判断“字段返回的集合与数组之间的关系”，不要混用。
+
+七、筛选器支持的普通字段
+
+1. score
+最终按所选评分版本计算出的分数，整数。
+
+2. raw_score
+进入筛选评分阶段时的原始分数，整数。
+
+3. score_with_grass
+若 flags.grass 为假，则在 score 上临时补回 8 分；否则等于 score。它只影响筛选判断，不改写数据库中的真实评分。
+
+4. grade
+按界面当前等级栏得到的评级字符串，例如 SSS、SS+、SS、S、A。
+
+5. category
+乐土类型字符串。目前界面支持：标A、标B、遗迹、泡泡、浮岛、浮花、巨树、海花、稀蘑、繁蘑、石头、故障、寄生、沼泽、丛林。
+
+6. lush_hqtree_numbers
+该星球经游戏运行时确认的 HQTREE 树号数组，例如 [1, 18, 68]。未知为 null，已确认无树为 []。
+
+7. grass_colour_family
+草色族字符串。当前常用精确值：
+White / pale neutral
+Pink / magenta
+Green
+Yellow
+
+8. leaf_colour_family
+树叶色族字符串。精确值与草色族相同。
+
+9. sand_colour_family
+主沙色色板的颜色族字符串。它表示主沙色，不等同于 flags.black_sand（黑沙扣分事实）。
+
+三种颜色族可使用的精确值为：
+Black / very dark、White / pale neutral、Grey / neutral、Red、Orange、Yellow、Green、Cyan、Blue、Purple、Pink / magenta。
+
+10. 颜色与外观索引
+grass_source_index、water_colour_index、day_colour_index、dusk_colour_index、night_colour_index、screen_filter_index、storm_screen_filter_index。
+
+11. 环境与基础数值
+biome_subtype、planet_size、terrain_setting_index、weather_index、storm_frequency、weather_intensity、sea_level、sentinel_standard_level、rainbow_type、foam_emission_enum、water_murkiness、water_emission_enum、conflict_level、system_sun_count、moon_count、dead_moon_count、tree_bonus。
+
+12. 布尔状态
+has_sandworms、has_scrap、in_abandoned_system、in_empty_system、in_gas_giant_system、weather_extreme、special_fauna、has_moon、true_moon、has_rings、in_pirate_system、treeless_compensation、bubble_climate_present、light_solid_sand、black_sand、sea_crystals、flying_worm_present、night_hazard_drain、bone_dragon、ordinary_titan_worm、evil_swarm_present、water_active、constant_rainbow。
+
+13. 文本状态
+underwater_decoration_display（海底类型，例如 CRYSTALS、LEAFCORAL）。
+
+以上详细字段仅在筛选器实际引用时加入交集计划和紧凑入库结果。未引用时不会因为开放字段而扩大数据库记录。未知或当前天体不适用的字段不会被当成匹配。动物外观数组、贴图路径、资源路径、星球名称和上传状态等完整信息/展示字段仍不能作为筛选条件。
+
+八、flags.* 评分事实字段
+
+筛选器和评分版本共同支持以下布尔事实字段：
+
+flags.base                 基础分事实
+flags.stormless            无风暴
+flags.sentinel_low         低警戒
+flags.sentinel_high        普通警戒/高护卫
+flags.day_fog_full         天色雾色满分
+flags.day_fog_partial      天色雾色部分分
+flags.sea                  有海
+flags.grass                草色评分项成立
+flags.water_8              水色满分
+flags.water_5              水色五分
+flags.water_3              水色三分
+flags.no_titan_worm        无泰坦蠕虫
+flags.has_moon             有卫星
+flags.true_moon            真卫星
+flags.terrain_5            地形五分
+flags.terrain_3            地形三分
+flags.normal_fauna         普通动物
+flags.no_evil_swarm        无邪恶虫群
+flags.non_hostile_system   非敌对星系
+flags.tree_1               树木一分
+flags.tree_2               树木两分
+flags.treeless             无树补偿
+flags.constant_rainbow     常驻彩虹
+flags.sea_crystals         海面水晶
+flags.light_sand           浅色沙滩
+flags.rings                星环
+flags.foam_emission        发光海岸
+flags.giant_compensation   巨型星球补偿
+flags.flying_worm          飞行蠕虫，包含当前评分事实覆盖的眼型飞天沙虫
+flags.night_hazard         夜间危害
+flags.filter_76            76滤镜
+flags.filter_minor         轻微滤镜
+flags.filter_severe        严重滤镜
+flags.filter_hell          地狱滤镜
+flags.black_sand           黑沙
+flags.bubble_climate       泡泡气候补偿
+flags.terrain_humid        湿润地形补分
+flags.terrain_weather_10   天气地形补分
+
+flags.* 应使用 truthy 或 falsy。例如要求无风暴事实成立：
+
+{"field": "flags.stormless", "op": "truthy"}
+
+要求不存在飞行蠕虫扣分事实：
+
+{"field": "flags.flying_worm", "op": "falsy"}
+
+九、完整复杂筛选器示例
+
+目标：只保留浮花乐土；草色必须为白草，或者同时为黄草黄树；树号只能来自 1-11、18、19、46、56、68-75；不能出现 27-45、57-64；最终评分至少 100，或者因草色项未成立而原分较低、补回草色分后至少 110；并且没有飞行蠕虫。
+
+{
+  "schema": "stellarry-gnat-filter-v1",
+  "id": "custom.lush.complex",
+  "label": "浮花白草或黄草黄树",
+  "description": "复杂 JSON 组合筛选示例",
+  "scoring_profile": "v1.6.8",
+  "rule": {
+    "all": [
+      {
+        "field": "category",
+        "op": "eq",
+        "value": "浮花"
+      },
+      {
+        "any": [
+          {
+            "field": "grass_colour_family",
+            "op": "eq",
+            "value": "White / pale neutral"
+          },
+          {
+            "all": [
+              {
+                "field": "grass_colour_family",
+                "op": "eq",
+                "value": "Yellow"
+              },
+              {
+                "field": "leaf_colour_family",
+                "op": "eq",
+                "value": "Yellow"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "field": "lush_hqtree_numbers",
+        "op": "subset",
+        "value": [1,2,3,4,5,6,7,8,9,10,11,18,19,46,56,68,69,70,71,72,73,74,75]
+      },
+      {
+        "field": "lush_hqtree_numbers",
+        "op": "disjoint",
+        "value": [27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,57,58,59,60,61,62,63,64]
+      },
+      {
+        "any": [
+          {"field": "score", "op": "gte", "value": 100},
+          {"field": "score_with_grass", "op": "gte", "value": 110}
+        ]
+      },
+      {
+        "field": "flags.flying_worm",
+        "op": "falsy"
+      }
+    ]
+  }
+}
+
+十、常用筛选写法
+
+评级为 SSS、SS+ 或 SS：
+
+{"field": "grade", "op": "in", "value": ["SSS", "SS+", "SS"]}
+
+排除故障和寄生类型：
+
+{"field": "category", "op": "not_in", "value": ["故障", "寄生"]}
+
+白草或粉草：
+
+{
+  "field": "grass_colour_family",
+  "op": "in",
+  "value": ["White / pale neutral", "Pink / magenta"]
+}
+
+树号全部在白名单中且至少有一个树号：
+
+{
+  "field": "lush_hqtree_numbers",
+  "op": "subset",
+  "value": [1, 2, 3, 4, 5]
+}
+
+树号不能包含 27、28、29：
+
+{
+  "field": "lush_hqtree_numbers",
+  "op": "disjoint",
+  "value": [27, 28, 29]
+}
+
+注意：HQTREE 未知时 subset 和 disjoint 都会按不通过处理。空数组不满足 subset；空数组可满足数学意义上的 disjoint，但程序为防止未知误判，会区分未采集 null 与已确认空数组。
+
+十一、评分版本顶层结构
+
+{
+  "schema": "stellarry-gnat-scoring-v1",
+  "id": "custom.score",
+  "label": "自定义评分版本",
+  "description": "评分说明",
+  "base_score": 0,
+  "rules": [
+    {
+      "name": "基础分",
+      "points": 25,
+      "when": {"field": "flags.base", "op": "truthy"}
+    }
+  ],
+  "grades": [
+    {"name": "A", "minimum": 25},
+    {"name": "B", "minimum": -100}
+  ]
+}
+
+字段含义：
+
+- schema：必须为 stellarry-gnat-scoring-v1。
+- id：评分版本唯一编号，同时也是筛选器 scoring_profile 要引用的值。
+- label：界面显示名称。
+- description：说明文字。
+- base_score：固定起始分，必须是整数。
+- rules：非空评分规则数组。
+- grades：2至10个等级，必须从高分到低分排列。
+
+评分版本规则的 when 只允许使用 category 和第八节列出的 flags.*。它不能使用 score、raw_score、grade、score_with_grass、树号、草色族或树叶色族，因为这些是筛选阶段字段，不是评分事实输入。
+
+十二、评分项结构
+
+每个评分项必须至少包含整数 points 和 when：
+
+{
+  "name": "无风暴加分",
+  "points": 20,
+  "when": {
+    "field": "flags.stormless",
+    "op": "truthy"
+  }
+}
+
+name 是可选说明，不参与判断；points 必须是 JSON 整数，不能写成字符串或小数。负分直接写负整数。
+
+when 同样支持 all、any、not。例如“有海且水色满分”才加分：
+
+{
+  "name": "海洋组合加分",
+  "points": 10,
+  "when": {
+    "all": [
+      {"field": "flags.sea", "op": "truthy"},
+      {"field": "flags.water_8", "op": "truthy"}
+    ]
+  }
+}
+
+十三、等级结构
+
+{
+  "name": "SSS",
+  "minimum": 120
+}
+
+规则：
+
+1. grades 必须有 2至10项。
+2. name 必须唯一且不超过 8 个字符。
+3. minimum 必须为整数。
+4. 从高到低严格递减，不能相等。
+5. 星球获得第一个满足“评分大于或等于 minimum”的等级，因此最后一档应覆盖可能出现的最低分。
+
+十四、完整评分版本示例
+
+{
+  "schema": "stellarry-gnat-scoring-v1",
+  "id": "custom.score.demo",
+  "label": "JSON评分示例",
+  "description": "演示布尔事实、组合规则和扣分项",
+  "base_score": 0,
+  "rules": [
+    {
+      "name": "基础分",
+      "points": 25,
+      "when": {"field": "flags.base", "op": "truthy"}
+    },
+    {
+      "name": "无风暴",
+      "points": 20,
+      "when": {"field": "flags.stormless", "op": "truthy"}
+    },
+    {
+      "name": "低警戒",
+      "points": 15,
+      "when": {"field": "flags.sentinel_low", "op": "truthy"}
+    },
+    {
+      "name": "普通警戒",
+      "points": 5,
+      "when": {"field": "flags.sentinel_high", "op": "truthy"}
+    },
+    {
+      "name": "有海且优质水色",
+      "points": 8,
+      "when": {
+        "all": [
+          {"field": "flags.sea", "op": "truthy"},
+          {
+            "any": [
+              {"field": "flags.water_8", "op": "truthy"},
+              {"field": "flags.water_5", "op": "truthy"}
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "飞行蠕虫扣分",
+      "points": -30,
+      "when": {"field": "flags.flying_worm", "op": "truthy"}
+    }
+  ],
+  "grades": [
+    {"name": "SSS", "minimum": 120},
+    {"name": "SS", "minimum": 115},
+    {"name": "S", "minimum": 110},
+    {"name": "A", "minimum": 100},
+    {"name": "B", "minimum": -100}
+  ]
+}
+
+十五、导入与兼容顺序
+
+1. 先导入评分版本，再导入引用该 id 的筛选器。
+2. 若筛选器只依赖通用条件，可以将 scoring_profile 写为 *。
+3. 当前选中的评分版本与筛选器必须兼容，否则程序拒绝保存设置。
+4. 模板要求的评分事实若当前游戏版本尚未验证，程序会拒绝开始任务，不会把未知当成 false 或零分。
+5. JSON 模板与中文 TXT 模板导入后使用相同的删除、持久化与交集判断流程。
+
+十六、常见错误
+
+“模板 schema 或格式类型不受支持”：schema 拼写或模板类型错误。
+
+“当前版本不支持字段”：field 不在本教程白名单中；改用 JSON 不能增加字段。
+
+“不支持的判断方式”：op 不在第六节列表中。
+
+“组合规则一次只能使用 all、any 或 not 之一”：同一对象混写了多个组合键或其他键。
+
+“字段的判断缺少 value”：除 truthy、falsy 外漏写 value。
+
+“值必须是数组”：in、not_in、subset、disjoint 的 value 不是 JSON 数组。
+
+“评分模板必须包含非空 rules 数组”：至少添加一条评分规则。
+
+“等级数量必须为 2–10 个”：调整 grades 数量。
+
+“等级最低分必须从高到低排列”：minimum 必须严格递减。
+
+“筛选器缺少 scoring_profile”：补写评分版本 id 或 *。
+
+“模板 ID 已存在”：修改 JSON 内部 id，而不是只改文件名。
+
+“当前游戏运行时尚未验证评分项”：模板格式正确，但当前运行时没有可靠提供所需事实，需要版本适配，不能靠修改模板绕过。
+
+十七、数据库二次筛选器
+
+二筛处理当前一次库中所选周目的已有记录，不重新计分、不重新生成随机坐标。下面是完整的JSON文件：
+{
+  "schema": "stellarry-gnat-secondary-filter-v1",
+  "id": "secondary.high",
+  "label": "高分结果",
+  "scoring_profile": "v1.6.8",
+  "primary_filter": "universal.no_filter",
+  "rule": {"field": "score", "op": "gte", "value": 110}
+}
+
+scoring_profile 和 primary_filter 必须精确匹配当前模板的内部 id，不能填名称或文件名，也不能用 *。二筛 schema 必须为 stellarry-gnat-secondary-filter-v1；rule 的字段与运算符和一次筛选相同。当前绑定下二筛 id 和 label 都不能重复。
+
+使用顺序：停止任务，选好评分版本、一次筛选器及周目，在二筛下拉框选择“＋ 导入二次筛选器”，选择导入的模板，开启“数据库二次筛选”，点击“开始二次筛选”。可停止，不支持暂停；关闭二筛模式返回一次库。
+
+原评分与计分事实沿用一次库，不重新计算。现有数据足以判断不符合时直接跳过；缺少详细字段且无法判断时才向当前游戏补取，需要游戏已载入并校准。评分事实缺失或游戏未返回所需字段会报错，不用未知冒充结果。
+
+结果保存在独立分支，原库不变。再次执行不自动清空旧二筛结果；改规则建议更换 id 和 label。删除模板不会删除数据库。列表仍按当前评级、最低分和类别显示，因此显示数量可能少于二筛保留计数。
+
+例如要求评分至少110且只有白名单树号，将上述 rule 替换为：
+{
+  "all": [
+    {"field": "score", "op": "gte", "value": 110},
+    {"field": "lush_hqtree_numbers", "op": "subset", "value": [1, 2, 3, 18, 19]}
+  ]
+}
+
+它先用已存分数淘汰低分记录，只有剩余记录缺少树号时才补取。HQTREE字段不代表所有类别树木，不要据此推断未采集的外观。
+
+模板存储：内置位于 framework/game_runtime，导入位于 framework/imported/game_runtime；二筛归档于 secondary_filters/评分版本编号/一次筛选器编号。一次库位于 user_data/game_runtime/评分版本名称/一次筛选器名称/Nromal/finder.sqlite3，二筛将 Nromal 替换为二筛名称。
