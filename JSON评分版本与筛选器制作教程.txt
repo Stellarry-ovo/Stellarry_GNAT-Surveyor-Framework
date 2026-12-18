@@ -1,6 +1,8 @@
 Stellarry_GNAT星球勘测器
 JSON 评分版本与筛选器制作教程
 
+V2.0 的专用筛选器使用 "scoring_profile": "v2.0"。只需使用内置标准时，不要重复导入同名模板。双评分请参考 framework/game_runtime/scoring/V2.0.json：scoring_items 定义共享评分项，scoring_systems 中的 rule_items 引用评分项，scan_when 选择默认体系，applicable_when 决定可切换的体系，tag 定义等级标记。切换评分不会改变原始星球属性。
+
 一、JSON 与中文 TXT 的区别
 
 JSON 与中文 TXT 使用同一套字段白名单。当前游戏运行时不支持的字段，改成 JSON 也不能绕过校验。两者都是正式支持的模板格式。
@@ -32,7 +34,7 @@ JSON 的优势是规则表达能力更强：
   "id": "custom.filter",
   "label": "自定义筛选器",
   "description": "筛选器说明",
-  "scoring_profile": "v1.6.8",
+  "scoring_profile": "v2.0",
   "rule": {
     "always": true
   }
@@ -132,13 +134,17 @@ in 与 not_in 判断“单个字段值是否属于数组”；subset 与 disjoin
 若 flags.grass 为假，则在 score 上临时补回 8 分；否则等于 score。它只影响筛选判断，不改写数据库中的真实评分。
 
 4. grade
-按界面当前等级栏得到的评级字符串，例如 SSS、SS+、SS、S、A。
+使用当前等级栏中的名称，包括 EX 和自定义评级。一次筛选和二筛都按等级分界判断，而非字母排序。eq、ne、in、not_in 用于单档或多档；gt、gte、lt、lte 用于按高低比较。例如 {"field":"grade","op":"gte","value":"S"} 取 S 及以上。最低档包含低于其起始分的记录。不存在的等级会提示错误。
 
 5. category
 乐土类型字符串。目前界面支持：标A、标B、遗迹、泡泡、浮岛、浮花、巨树、海花、稀蘑、繁蘑、石头、故障、寄生、沼泽、丛林。
 
-6. lush_hqtree_numbers
-该星球经游戏运行时确认的 HQTREE 树号数组，例如 [1, 18, 68]。未知为 null，已确认无树为 []。
+6. 树号与类别资源
+lush_hqtree_numbers：标B类别的 HQTREE 树号数组。
+floral_tree_numbers：浮花乐土的 HQTREE 树号数组。
+category_tree_numbers：标A、标B、遗迹、泡泡、浮花、海花对应来源的最终树号。
+category_static_resource_ids：浮岛、巨树、稀蘑、繁蘑对应 MAIN 表中的资源编号 1–14。
+四者均只使用游戏实际选择的对象或 Descriptor 结果。未捕获到相应结果时保持未知，不把未知写成空数组。
 
 7. grass_colour_family
 草色族字符串。当前常用精确值：
@@ -167,6 +173,15 @@ has_sandworms、has_scrap、in_abandoned_system、in_empty_system、in_gas_giant
 
 13. 文本状态
 underwater_decoration_display（海底类型，例如 CRYSTALS、LEAFCORAL）。
+
+14. 其他游戏原值
+water_style_index：游戏选择的 0–15 号水体样式；与 water_active 配合判断有水。
+sentinel_difficulty_reference_enum：护卫难度引用枚举，与 sentinel_standard_level 同值。
+planet_class、star_type：生成上下文类别与恒星类型号。
+is_moon、can_own_moons：是否为卫星、该天体是否能拥有卫星。
+native_day_sky_family：游戏原生天空调色板族；atmosphere_fog_primary_family：游戏原生雾色宽色族。
+grass_alt_primary_colour_family、grass_primary_exact_colour_id、grass_alt_primary_exact_colour_id：副草地颜色族及主/副草精确色号（0–656）。
+fauna_generated_butterfly、fauna_generated_butterflock、fauna_generated_large_butterfly、fauna_generated_weird_butterfly、fauna_generated_any_butterfly：最终生成群落中的各蝶形生物事实。没有群落证据时为未知。
 
 以上详细字段仅在筛选器实际引用时加入交集计划和紧凑入库结果。未引用时不会因为开放字段而扩大数据库记录。未知或当前天体不适用的字段不会被当成匹配。动物外观数组、贴图路径、资源路径、星球名称和上传状态等完整信息/展示字段仍不能作为筛选条件。
 
@@ -230,7 +245,7 @@ flags.* 应使用 truthy 或 falsy。例如要求无风暴事实成立：
   "id": "custom.lush.complex",
   "label": "浮花白草或黄草黄树",
   "description": "复杂 JSON 组合筛选示例",
-  "scoring_profile": "v1.6.8",
+  "scoring_profile": "v2.0",
   "rule": {
     "all": [
       {
@@ -352,7 +367,21 @@ flags.* 应使用 truthy 或 falsy。例如要求无风暴事实成立：
 - rules：非空评分规则数组。
 - grades：2至10个等级，必须从高分到低分排列。
 
-评分版本规则的 when 只允许使用 category 和第八节列出的 flags.*。它不能使用 score、raw_score、grade、score_with_grass、树号、草色族或树叶色族，因为这些是筛选阶段字段，不是评分事实输入。
+评分规则 when、一次筛选和二筛共同支持 category、第八节的 flags.* 以及以下字段：
+grass_primary_colour_family、grass_alt_primary_colour_family、leaf_primary_colour_family、leaf_secondary_colour_family：主草色、副草色、主树色、副树色，写 White、Pink、Green 等色名；兼容完整名称。
+grass_primary_exact_colour_id、grass_alt_primary_exact_colour_id：主/副草精确色号（整数）。
+native_day_sky_family、atmosphere_fog_primary_family：原生天空色族与雾色宽色族。
+sentinel_difficulty_reference_enum、water_style_index、planet_class、star_type：护卫引用枚举、水体样式号、生成上下文、恒星类型。
+is_moon、can_own_moons：是否卫星、可拥有卫星。
+floral_tree_numbers、category_tree_numbers、category_static_resource_ids、fauna_generated_butterfly、fauna_generated_butterflock、fauna_generated_large_butterfly、fauna_generated_weird_butterfly、fauna_generated_any_butterfly：上述集合事实。
+native_system_sun_count、moon_count、conflict_level_raw、weather_index：恒星数量、卫星数量、原生冲突等级、天气索引。
+native_space_sky_colour_set_raw、native_space_sky_colour_index、underwater_decoration_index：宇宙背景色表、色表索引、海底装饰号，均为整数。
+water_active、has_rings：有水、有星环，使用 true / false。未知不等于 false，取反也不会得分。
+不能用 score、raw_score、grade、score_with_grass 反过来计算自身评分。旧版 grass_colour_family / leaf_colour_family 仍是筛选字段。
+
+自定义多体系：按希望的优先顺序排列 scoring_systems，勘测只选第一个符合 scan_when 的体系。各体系的 id 唯一，label 是界面名称，applicable_when 限定手动切换条件。可用两套或更多体系，不限定名称。
+共享评分项在 scoring_items 中定义 id、name、when 和 points_by_system，例如 {"one":2,"two":3}。各体系用 rule_items 按顺序引用对应 id。names_by_system 可改显示名称；otherwise_points_by_system 为相反条件指定分值，仅支持 eq/ne、truthy/falsy，同一体系不能同时配置正反分值。没有映射表示不参与。不要同时保留不一致的旧 rules。
+可选 tag 示例：{"letter":"R","color":"#84A740","minimum_score":82,"minimum_grade":"A"}。字母为单个大写英文字母，颜色为六位十六进制。优先使用当前 A 档下限；没有该档则使用 minimum_score。更改模板内容或等级后，切换时会重新计算。
 
 十二、评分项结构
 
@@ -497,7 +526,7 @@ when 同样支持 all、any、not。例如“有海且水色满分”才加分�
   "schema": "stellarry-gnat-secondary-filter-v1",
   "id": "secondary.high",
   "label": "高分结果",
-  "scoring_profile": "v1.6.8",
+  "scoring_profile": "v2.0",
   "primary_filter": "universal.no_filter",
   "rule": {"field": "score", "op": "gte", "value": 110}
 }
