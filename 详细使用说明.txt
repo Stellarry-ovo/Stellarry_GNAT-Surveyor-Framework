@@ -1,4 +1,4 @@
-Stellarry_GNAT星球勘测器 v8.3.2-Framework 使用说明
+Stellarry_GNAT星球勘测器 v8.3.3-Framework 使用说明
 
 一、协议与联系
 界面提供柔和灰底暗色主题和浅色主题，保留初音绿／天依蓝点缀。背景光晕在页面隐藏时暂停，并遵循系统“减少动态效果”设置。旧版 WebView2 缺少 AbortSignal.any 时会自动使用兼容请求方式，无需手动设置。

@@ -1,4 +1,4 @@
-# Stellarry_GNAT星球勘测器 v8.3.2-Framework
+# Stellarry_GNAT星球勘测器 v8.3.3-Framework
 
 通过运行中的 No Man’s Sky 获取星球信息，提供坐标预览、评分、筛选、数据库收录和恢复点传送。发布版双击 `Stellarry_GNAT.exe` 即可运行。
 
