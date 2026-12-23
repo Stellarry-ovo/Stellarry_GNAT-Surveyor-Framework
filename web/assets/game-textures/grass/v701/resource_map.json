@@ -1,0 +1,912 @@
+{
+  "schema": "game_appearance_resource_map.v1",
+  "resources": {
+    "MODELS/PLANETS/BIOMES/BARREN/HQ/FOLIAGE/BARRENGRASSLARGE.SCENE.MBIN": {
+      "descriptor_to_materials": {
+        "<root>": [
+          "MODELS/PLANETS/BIOMES/BARREN/HQ/FOLIAGE/BARRENGRASSLARGE/THICKGRASSCLUMP_MAT.MATERIAL.MBIN"
+        ]
+      },
+      "materials": {
+        "MODELS/PLANETS/BIOMES/BARREN/HQ/FOLIAGE/BARRENGRASSLARGE/THICKGRASSCLUMP_MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/HQ/FOLIAGE/THICKGRASSCLUMP.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/HQ/FOLIAGE/THICKGRASSCLUMP.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/HQ/FOLIAGE/THICKGRASSCLUMP.NORMAL.DDS"
+          }
+        ]
+      }
+    },
+    "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS.SCENE.MBIN": {
+      "descriptor_to_materials": {
+        "<root>": [
+          "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS/SCRUBGRASS3HIMAT.MATERIAL.MBIN",
+          "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS/SCRUBGRASS4HIMAT.MATERIAL.MBIN",
+          "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS/SCRUBGRASS5HIMAT.MATERIAL.MBIN",
+          "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS/SCRUBGRASS6HIMAT.MATERIAL.MBIN",
+          "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS/SCRUBGRASSHIGHMAT.MATERIAL.MBIN",
+          "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS/SCRUBGRASSHIMAT.MATERIAL.MBIN",
+          "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS/VOLUMESPRIGSMAT.MATERIAL.MBIN"
+        ],
+        "_ScrubGrass_1LOD0": [
+          "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS/SCRUBGRASSHIGHMAT.MATERIAL.MBIN"
+        ],
+        "_ScrubGrass_2LOD0": [
+          "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS/SCRUBGRASSHIMAT.MATERIAL.MBIN"
+        ],
+        "_ScrubGrass_3LOD0": [
+          "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS/SCRUBGRASS3HIMAT.MATERIAL.MBIN"
+        ],
+        "_ScrubGrass_4LOD0": [
+          "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS/SCRUBGRASS4HIMAT.MATERIAL.MBIN"
+        ],
+        "_ScrubGrass_5LOD0": [
+          "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS/SCRUBGRASS5HIMAT.MATERIAL.MBIN"
+        ],
+        "_ScrubGrass_6LOD0": [
+          "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS/SCRUBGRASS6HIMAT.MATERIAL.MBIN"
+        ],
+        "_ScrubGrass_7LOD0": [
+          "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS/VOLUMESPRIGSMAT.MATERIAL.MBIN"
+        ]
+      },
+      "materials": {
+        "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS/SCRUBGRASS3HIMAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS3.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS3.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS3.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS/SCRUBGRASS4HIMAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS4.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS4.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS4.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS/SCRUBGRASS5HIMAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS5.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS5.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS5.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS/SCRUBGRASS6HIMAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS6.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS6.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS6.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS/SCRUBGRASSHIGHMAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS/SCRUBGRASSHIMAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS2.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS2.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS2.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/BARREN/PLANTS/SCRUBGRASS/VOLUMESPRIGSMAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/PLANTS/VOLUMESPRIGS.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/BARREN/PLANTS/VOLUMESPRIGS.BASE.MASKS.DDS"
+          }
+        ]
+      }
+    },
+    "MODELS/PLANETS/BIOMES/COMMON/GRASS/BUBBLELUSHGRASS.SCENE.MBIN": {
+      "descriptor_to_materials": {
+        "_Grass_Blobby": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/BUBBLELUSHGRASS/BUBBLEGRASSGLOWMAT.MATERIAL.MBIN"
+        ]
+      },
+      "materials": {
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/BUBBLELUSHGRASS/BUBBLEGRASSGLOWMAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/BUBBLEGRASS.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/BUBBLEGRASS.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/BUBBLEGRASS.BASE.NORMAL.DDS"
+          }
+        ]
+      }
+    },
+    "MODELS/PLANETS/BIOMES/COMMON/GRASS/LONGALTGRASS.SCENE.MBIN": {
+      "descriptor_to_materials": {
+        "<root>": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/LONGALTGRASS/LONGALTGRASSMAT.MATERIAL.MBIN"
+        ]
+      },
+      "materials": {
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/LONGALTGRASS/LONGALTGRASSMAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LARGEALTGRASS.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LARGEALTGRASS.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LARGEALTGRASS.BASE.NORMAL.DDS"
+          }
+        ]
+      }
+    },
+    "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWCROSSGRASS.SCENE.MBIN": {
+      "descriptor_to_materials": {
+        "_Grass_Blobby": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWCROSSGRASS/BLOBBYGRASS_MAT.MATERIAL.MBIN"
+        ],
+        "_Grass_Curly": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWCROSSGRASS/CURLYGRASS_MAT.MATERIAL.MBIN"
+        ],
+        "_Grass_Dande": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWCROSSGRASS/DANDEGRASS_MAT.MATERIAL.MBIN"
+        ],
+        "_Grass_Flat": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWCROSSGRASS/CROSSGRASS_LUSHGRASS3MAT.MATERIAL.MBIN"
+        ],
+        "_Grass_Leafy": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWCROSSGRASS/CROSSGRASS_LUSHGRASS6MAT.MATERIAL.MBIN"
+        ],
+        "_Grass_Regular": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWCROSSGRASS/CROSSGRASS_LUSHGRASS5MAT.MATERIAL.MBIN"
+        ],
+        "_Grass_Samphire": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWCROSSGRASS/CROSSGRASS_LUSHGRASS4MAT.MATERIAL.MBIN"
+        ],
+        "_Grass_Seaweed": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWCROSSGRASS/GRASSSEAWEED_MAT.MATERIAL.MBIN"
+        ],
+        "_Grass_Tentacle": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWCROSSGRASS/TENTACLEGRASS_MAT.MATERIAL.MBIN"
+        ]
+      },
+      "materials": {
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWCROSSGRASS/BLOBBYGRASS_MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS7.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS7.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS7.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWCROSSGRASS/CURLYGRASS_MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/CURLYGRASS.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/CURLYGRASS.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/CURLYGRASS.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWCROSSGRASS/DANDEGRASS_MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/DANDEGRASS.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/DANDEGRASS.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/DANDEGRASS.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWCROSSGRASS/CROSSGRASS_LUSHGRASS3MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS3.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS3.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS3.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWCROSSGRASS/CROSSGRASS_LUSHGRASS6MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS6.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS6.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS6.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWCROSSGRASS/CROSSGRASS_LUSHGRASS5MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS5.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS5.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS5.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWCROSSGRASS/CROSSGRASS_LUSHGRASS4MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS4.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS4.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS4.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWCROSSGRASS/GRASSSEAWEED_MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/SEAWEEDGRASS.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/SEAWEEDGRASS.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/SEAWEEDGRASS.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWCROSSGRASS/TENTACLEGRASS_MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/TENTACLEGRASS.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/TENTACLEGRASS.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/TENTACLEGRASS.BASE.NORMAL.DDS"
+          }
+        ]
+      }
+    },
+    "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWLUSHGRASS.SCENE.MBIN": {
+      "descriptor_to_materials": {
+        "<root>": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWLUSHGRASS/LUSHNEW_MAT.MATERIAL.MBIN"
+        ]
+      },
+      "materials": {
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWLUSHGRASS/LUSHNEW_MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/NEWLUSHGRASS.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/NEWLUSHGRASS.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/NEWLUSHGRASS.NORMAL.DDS"
+          }
+        ]
+      }
+    },
+    "MODELS/PLANETS/BIOMES/COMMON/GRASS/TALLGRASSBILLBOARD.SCENE.MBIN": {
+      "descriptor_to_materials": {
+        "<root>": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/TALLGRASSBILLBOARD/TALLGRASSHIMAT.MATERIAL.MBIN",
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/TALLGRASSBILLBOARD/TALLGRASSMAT2.MATERIAL.MBIN",
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/TALLGRASSBILLBOARD/TALLGRASSMAT3.MATERIAL.MBIN",
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/TALLGRASSBILLBOARD/TALLGRASSMAT4.MATERIAL.MBIN",
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/TALLGRASSBILLBOARD/TALLGRASSMAT6.MATERIAL.MBIN"
+        ],
+        "_TallGrass_1LOD0": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/TALLGRASSBILLBOARD/TALLGRASSHIMAT.MATERIAL.MBIN"
+        ],
+        "_TallGrass_2LOD0": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/TALLGRASSBILLBOARD/TALLGRASSMAT2.MATERIAL.MBIN"
+        ],
+        "_TallGrass_3LOD0": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/TALLGRASSBILLBOARD/TALLGRASSMAT3.MATERIAL.MBIN"
+        ],
+        "_TallGrass_4LOD0": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/TALLGRASSBILLBOARD/TALLGRASSMAT4.MATERIAL.MBIN"
+        ],
+        "_TallGrass_5LOD0": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/TALLGRASSBILLBOARD/TALLGRASSMAT6.MATERIAL.MBIN"
+        ]
+      },
+      "materials": {
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/TALLGRASSBILLBOARD/TALLGRASSHIMAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/TALLGRASS1.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/TALLGRASS1.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/TALLGRASS1.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/TALLGRASSBILLBOARD/TALLGRASSMAT2.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/TALLGRASS2.1.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/TALLGRASS2.1.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/TALLGRASS2.1.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/TALLGRASSBILLBOARD/TALLGRASSMAT3.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/TALLGRASS3.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/TALLGRASS3.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/TALLGRASS3.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/TALLGRASSBILLBOARD/TALLGRASSMAT4.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/TALLGRASS4.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/TALLGRASS4.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/TALLGRASS4.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/TALLGRASSBILLBOARD/TALLGRASSMAT6.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/TALLGRASS5.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/TALLGRASS5.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/TALLGRASS5.NORMAL.DDS"
+          }
+        ]
+      }
+    },
+    "MODELS/PLANETS/BIOMES/TOXIC/SMALL/TOXICGRASS.SCENE.MBIN": {
+      "descriptor_to_materials": {
+        "<root>": [
+          "MODELS/PLANETS/BIOMES/TOXIC/SMALL/TOXICGRASS/MUSHGRASSMAT.MATERIAL.MBIN",
+          "MODELS/PLANETS/BIOMES/TOXIC/SMALL/TOXICGRASS/MUSHTURKEYMAT1.MATERIAL.MBIN",
+          "MODELS/PLANETS/BIOMES/TOXIC/SMALL/TOXICGRASS/MUSHUPMAT.MATERIAL.MBIN",
+          "MODELS/PLANETS/BIOMES/TOXIC/SMALL/TOXICGRASS/SHROOM01MAT.MATERIAL.MBIN"
+        ],
+        "_Stem_ALOD0": [
+          "MODELS/PLANETS/BIOMES/TOXIC/SMALL/TOXICGRASS/SHROOM01MAT.MATERIAL.MBIN"
+        ],
+        "_Stem_BLOD0": [
+          "MODELS/PLANETS/BIOMES/TOXIC/SMALL/TOXICGRASS/SHROOM01MAT.MATERIAL.MBIN"
+        ],
+        "_Stem_CLOD0": [
+          "MODELS/PLANETS/BIOMES/TOXIC/SMALL/TOXICGRASS/MUSHUPMAT.MATERIAL.MBIN"
+        ],
+        "_Stem_DLOD0": [
+          "MODELS/PLANETS/BIOMES/TOXIC/SMALL/TOXICGRASS/MUSHGRASSMAT.MATERIAL.MBIN"
+        ],
+        "_Stem_FLOD0": [
+          "MODELS/PLANETS/BIOMES/TOXIC/SMALL/TOXICGRASS/MUSHTURKEYMAT1.MATERIAL.MBIN"
+        ]
+      },
+      "materials": {
+        "MODELS/PLANETS/BIOMES/TOXIC/SMALL/TOXICGRASS/MUSHGRASSMAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/TOXIC/SMALL/MUSHGRASS.BASE.1.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/TOXIC/SMALL/MUSHGRASS.BASE.1.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/TOXIC/SMALL/MUSHGRASS.BASE.1.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/TOXIC/SMALL/TOXICGRASS/MUSHTURKEYMAT1.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/TOXIC/SMALL/MUSHTURKEY.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/TOXIC/SMALL/MUSHTURKEY.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/TOXIC/SMALL/MUSHTURKEY.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/TOXIC/SMALL/TOXICGRASS/MUSHUPMAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/TOXIC/SMALL/MUSHUP.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/TOXIC/SMALL/MUSHUP.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/TOXIC/SMALL/MUSHUP.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/TOXIC/SMALL/TOXICGRASS/SHROOM01MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/TOXIC/SMALL/SHROOM01.BASE.1.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/TOXIC/SMALL/SHROOM01.BASE.1.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/TOXIC/SMALL/SHROOM01.BASE.1.NORMAL.DDS"
+          }
+        ]
+      }
+    },
+    "MODELS/PLANETS/BIOMES/CAVE/SMALLPROP/NEWCROSSGRASS.SCENE.MBIN": {
+      "descriptor_to_materials": {
+        "_Grass_Blobby": [
+          "MODELS/PLANETS/BIOMES/CAVE/SMALLPROP/NEWCROSSGRASS/BLOBBYGRASS_MAT.MATERIAL.MBIN"
+        ],
+        "_Grass_Curly": [
+          "MODELS/PLANETS/BIOMES/CAVE/SMALLPROP/NEWCROSSGRASS/CURLYGRASS_MAT.MATERIAL.MBIN"
+        ],
+        "_Grass_Dande": [
+          "MODELS/PLANETS/BIOMES/CAVE/SMALLPROP/NEWCROSSGRASS/DANDEGRASS_MAT.MATERIAL.MBIN"
+        ],
+        "_Grass_Flat": [
+          "MODELS/PLANETS/BIOMES/CAVE/SMALLPROP/NEWCROSSGRASS/CROSSGRASS_LUSHGRASS3MAT.MATERIAL.MBIN"
+        ],
+        "_Grass_Leafy": [
+          "MODELS/PLANETS/BIOMES/CAVE/SMALLPROP/NEWCROSSGRASS/CROSSGRASS_LUSHGRASS6MAT.MATERIAL.MBIN"
+        ],
+        "_Grass_Regular": [
+          "MODELS/PLANETS/BIOMES/CAVE/SMALLPROP/NEWCROSSGRASS/CROSSGRASS_LUSHGRASS5MAT.MATERIAL.MBIN"
+        ],
+        "_Grass_Samphire": [
+          "MODELS/PLANETS/BIOMES/CAVE/SMALLPROP/NEWCROSSGRASS/CROSSGRASS_LUSHGRASS4MAT.MATERIAL.MBIN"
+        ],
+        "_Grass_Seaweed": [
+          "MODELS/PLANETS/BIOMES/CAVE/SMALLPROP/NEWCROSSGRASS/GRASSSEAWEED_MAT.MATERIAL.MBIN"
+        ],
+        "_Grass_Tentacle": [
+          "MODELS/PLANETS/BIOMES/CAVE/SMALLPROP/NEWCROSSGRASS/TENTACLEGRASS_MAT.MATERIAL.MBIN"
+        ]
+      },
+      "materials": {
+        "MODELS/PLANETS/BIOMES/CAVE/SMALLPROP/NEWCROSSGRASS/BLOBBYGRASS_MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/LUSHGRASS7.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/LUSHGRASS7.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/LUSHGRASS7.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/CAVE/SMALLPROP/NEWCROSSGRASS/CURLYGRASS_MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/CURLYGRASS.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/CURLYGRASS.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/CURLYGRASS.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/CAVE/SMALLPROP/NEWCROSSGRASS/DANDEGRASS_MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/DANDEGRASS.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/DANDEGRASS.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/DANDEGRASS.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/CAVE/SMALLPROP/NEWCROSSGRASS/CROSSGRASS_LUSHGRASS3MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/LUSHGRASS3.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/LUSHGRASS3.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/LUSHGRASS3.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/CAVE/SMALLPROP/NEWCROSSGRASS/CROSSGRASS_LUSHGRASS6MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/LUSHGRASS6.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/LUSHGRASS6.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/LUSHGRASS6.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/CAVE/SMALLPROP/NEWCROSSGRASS/CROSSGRASS_LUSHGRASS5MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/LUSHGRASS5.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/LUSHGRASS5.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/LUSHGRASS5.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/CAVE/SMALLPROP/NEWCROSSGRASS/CROSSGRASS_LUSHGRASS4MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/LUSHGRASS4.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/LUSHGRASS4.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/LUSHGRASS4.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/CAVE/SMALLPROP/NEWCROSSGRASS/GRASSSEAWEED_MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/SEAWEEDGRASS.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/SEAWEEDGRASS.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/SEAWEEDGRASS.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/CAVE/SMALLPROP/NEWCROSSGRASS/TENTACLEGRASS_MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/TENTACLEGRASS.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/TENTACLEGRASS.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/CAVE/SMALLPROP/TENTACLEGRASS.BASE.NORMAL.DDS"
+          }
+        ]
+      }
+    },
+    "MODELS/PLANETS/BIOMES/COMMON/GRASS/CROSSGRASS.SCENE.MBIN": {
+      "descriptor_to_materials": {
+        "_lushgrass_1": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/CROSSGRASS/LUSHGRASS1MAT1.MATERIAL.MBIN"
+        ],
+        "_lushgrass_2": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/CROSSGRASS/LUSHGRASS2MAT.MATERIAL.MBIN"
+        ],
+        "_lushgrass_3": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/CROSSGRASS/LUSHGRASS3MAT.MATERIAL.MBIN"
+        ],
+        "_lushgrass_4": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/CROSSGRASS/LUSHGRASS4MAT.MATERIAL.MBIN"
+        ],
+        "_lushgrass_5": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/CROSSGRASS/LUSHGRASS5MAT.MATERIAL.MBIN"
+        ],
+        "_lushgrass_6": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/CROSSGRASS/LUSHGRASS6MAT.MATERIAL.MBIN"
+        ],
+        "_lushgrass_7": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/CROSSGRASS/LUSHGRASS7MAT.MATERIAL.MBIN"
+        ],
+        "_lushgrass_8": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/CROSSGRASS/VOLUMEBUSHMAT.MATERIAL.MBIN"
+        ]
+      },
+      "materials": {
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/CROSSGRASS/LUSHGRASS1MAT1.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS1.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS1.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS1.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/CROSSGRASS/LUSHGRASS2MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS2.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS2.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS2.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/CROSSGRASS/LUSHGRASS3MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS3.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS3.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS3.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/CROSSGRASS/LUSHGRASS4MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS4.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS4.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS4.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/CROSSGRASS/LUSHGRASS5MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS5.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS5.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS5.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/CROSSGRASS/LUSHGRASS6MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS6.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS6.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS6.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/CROSSGRASS/LUSHGRASS7MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS7.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS7.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS7.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/CROSSGRASS/VOLUMEBUSHMAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS8.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS8.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/LUSHGRASS8.NORMAL.DDS"
+          }
+        ]
+      }
+    },
+    "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWSCRUBGRASS.SCENE.MBIN": {
+      "descriptor_to_materials": {
+        "<root>": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWSCRUBGRASS/CHEESEGRASS_1EXP_PHONG13.MATERIAL.MBIN",
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWSCRUBGRASS/NEWSCRUBGRASS_MAT.MATERIAL.MBIN"
+        ],
+        "_ScrubGrassNEW_48LOD0": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWSCRUBGRASS/CHEESEGRASS_1EXP_PHONG13.MATERIAL.MBIN"
+        ],
+        "_ScrubGrassNEW_49LOD0": [
+          "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWSCRUBGRASS/NEWSCRUBGRASS_MAT.MATERIAL.MBIN"
+        ]
+      },
+      "materials": {
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWSCRUBGRASS/CHEESEGRASS_1EXP_PHONG13.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/CHEESEGRASS.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/CHEESEGRASS.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/CHEESEGRASS.BASE.NORMAL.DDS"
+          }
+        ],
+        "MODELS/PLANETS/BIOMES/COMMON/GRASS/NEWSCRUBGRASS/NEWSCRUBGRASS_MAT.MATERIAL.MBIN": [
+          {
+            "sampler": "gDiffuseMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/TESTBLADE.BASE.DDS"
+          },
+          {
+            "sampler": "gMasksMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/TESTBLADE.BASE.MASKS.DDS"
+          },
+          {
+            "sampler": "gNormalMap",
+            "texture": "TEXTURES/PLANETS/BIOMES/COMMON/GRASS/TESTBLADE.BASE.NORMAL.DDS"
+          }
+        ]
+      }
+    }
+  }
+}

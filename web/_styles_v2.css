@@ -1,0 +1,101 @@
+@import url("/_styles_base.css?v=8.0.0");
+
+/* Header coordinate preview — kept inside the custom titlebar style. */
+.coordinate-search {
+  position: absolute;
+  z-index: 4;
+  left: 60%;
+  top: 18px;
+  width: clamp(264px, 25.6vw, 416px);
+  height: 37px;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: 21px minmax(0, 1fr) 58px;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 5px 4px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 15px;
+  background: var(--input);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 9px 28px rgba(0,4,14,.16);
+  transition: border-color calc(.2s * var(--motion-time, 1)) ease, box-shadow calc(.2s * var(--motion-time, 1)) ease, background calc(.3s * var(--motion-time, 1)) ease;
+  -webkit-app-region: no-drag;
+}
+.coordinate-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .10), 0 12px 30px rgba(0,4,14,.2);
+}
+.coordinate-search-icon { justify-self:center; width:16px; height:16px; fill:none; stroke:var(--accent); stroke-width:2; stroke-linecap:round; }
+.coordinate-search label { min-width: 0; height:100%; display:flex; align-items:center; }
+.coordinate-search small { color: var(--muted); font-size: 7px; line-height: 1; letter-spacing: .12em; }
+.coordinate-search input { min-width: 0; width: 100%; height: 27px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 11px; font-weight: 650; line-height:27px; letter-spacing: .075em; font-variant-numeric: tabular-nums; text-transform: uppercase; }
+.coordinate-search input::placeholder { color: var(--muted); font-weight: 500; letter-spacing: .025em; }
+.coordinate-search button { position: relative; align-self:center; height: 22px; overflow: hidden; border: 1px solid rgba(var(--accent-rgb), .4); border-radius: 7px; color: #fff; background: linear-gradient(135deg, rgba(var(--accent-rgb), .94), rgba(var(--accent-2-rgb), .88)); cursor: pointer; font-size: 9px; font-weight: 800; transition: transform calc(.18s * var(--motion-time, 1)) ease, filter calc(.18s * var(--motion-time, 1)) ease; }
+.coordinate-search button:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.08); }
+.coordinate-search button:disabled { cursor: wait; opacity: .76; }
+.coordinate-search button i { display: none; position: absolute; width: 10px; height: 10px; left: 23px; top: 4px; border: 2px solid rgba(255,255,255,.34); border-top-color: #fff; border-radius: 50%; animation: preview-spin calc(.7s * var(--motion-time, 1)) linear infinite; }
+.coordinate-search button.loading span { opacity: 0; }
+.coordinate-search button.loading i { display: block; }
+@keyframes preview-spin { to { transform: rotate(360deg); } }
+
+/* Probe-compatible six-column summary plus the richer ATLAS channels. */
+.detail-section-title small { margin-left: 7px; color: var(--muted); font-size: 8px; font-weight: 500; letter-spacing: 0; }
+.detail-badge.preview { color: var(--gold); border-color: rgba(245,205,119,.42); background: rgba(245,205,119,.10); }
+.preview-notice { display: flex; align-items: center; gap: 9px; margin: 1px 0 9px; padding: 7px 10px; border: 1px solid rgba(245,205,119,.27); border-radius: 11px; color: var(--text-soft); background: rgba(245,205,119,.07); font-size: 9px; }
+.preview-notice i { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 10px var(--gold); }
+.preview-notice b { color: var(--gold); margin-right: 7px; }
+.probe-colour-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.probe-colour-card { min-width: 0; display: grid; grid-template-columns: auto 34px; grid-template-rows: 25px 19px; align-items: center; gap: 3px 6px; padding: 6px 7px; border: 1px solid var(--border); border-radius: 11px; background: var(--glass-soft); contain: layout paint style; }
+.probe-colour-label { color: var(--text-soft); font-size: 10px; font-weight: 750; }
+.probe-colour-card > b { justify-self: end; min-width: 30px; padding: 4px 5px; border-radius: 6px; color: var(--text); background: rgba(var(--accent-2-rgb), .16); font-size: 10px; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
+.probe-swatches { display: flex; align-items: center; gap: 3px; min-width: 0; }
+.probe-swatch { width: 25px; height: 16px; border-radius: 5px; background: var(--swatch); border: 1px solid rgba(255,255,255,.34); box-shadow: inset 0 0 0 1px rgba(0,0,0,.07); }
+.probe-swatch.missing, .swatch-card i.missing { background: linear-gradient(135deg, transparent 44%, var(--border-strong) 45%, var(--border-strong) 55%, transparent 56%); }
+.probe-colour-card small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 7px; }
+.swatch-grid.atlas-extended { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.swatch-card { contain: layout paint style; }
+.swatch-card i { background: var(--swatch); }
+.swatch-card span { display: grid; gap: 2px; }
+.swatch-card span b { color: var(--text-soft); font-size: 8px; }
+.detail-unavailable { margin: 0 0 7px; padding: 6px 9px; border-radius: 9px; color: var(--gold); background: rgba(245,205,119,.07); font-size: 8px; }
+
+/* Scrolling performance: isolate moving surfaces and suspend cosmetic work. */
+.detail-content, .table-shell, .sidebar {
+  overscroll-behavior: contain;
+  contain: layout paint style;
+  scroll-behavior: auto;
+}
+.info-item, .score-item { contain: layout paint style; }
+tbody tr { animation: none; transition: background calc(.12s * var(--motion-time, 1)) ease; contain: layout paint style; }
+tbody tr.row-enter { animation: row-in calc(.24s * var(--motion-time, 1)) ease both; }
+body.is-scrolling tbody tr { transition: none; }
+body.is-scrolling .pulse::before,
+body.is-scrolling .pulse::after,
+body.is-scrolling .notify,
+body.is-scrolling .planet-orbit,
+body.is-scrolling .progress-track i.indeterminate { animation-play-state: paused !important; }
+.detail-content::-webkit-scrollbar, .table-shell::-webkit-scrollbar, .sidebar::-webkit-scrollbar, .settings-modal::-webkit-scrollbar, .styled-select-menu::-webkit-scrollbar { width: 8px; height: 8px; }
+.detail-content::-webkit-scrollbar-track { margin-block: 12px; border-radius: 999px; background: rgba(var(--accent-rgb), .025); }
+.table-shell::-webkit-scrollbar-track, .sidebar::-webkit-scrollbar-track, .settings-modal::-webkit-scrollbar-track, .styled-select-menu::-webkit-scrollbar-track { margin-block: 16px; border-radius: 999px; background: rgba(var(--accent-rgb), .025); }
+.detail-content::-webkit-scrollbar-thumb, .table-shell::-webkit-scrollbar-thumb, .sidebar::-webkit-scrollbar-thumb, .settings-modal::-webkit-scrollbar-thumb, .styled-select-menu::-webkit-scrollbar-thumb { min-height:24px; border: 2px solid transparent; border-radius: 999px; background: rgba(var(--accent-rgb), .43); background-clip: padding-box; }
+.detail-content::-webkit-scrollbar-thumb:hover, .table-shell::-webkit-scrollbar-thumb:hover, .sidebar::-webkit-scrollbar-thumb:hover, .settings-modal::-webkit-scrollbar-thumb:hover, .styled-select-menu::-webkit-scrollbar-thumb:hover { background: rgba(var(--accent-rgb), .58); background-clip:padding-box; }
+.detail-content::-webkit-scrollbar-button:single-button, .table-shell::-webkit-scrollbar-button:single-button, .sidebar::-webkit-scrollbar-button:single-button, .settings-modal::-webkit-scrollbar-button:single-button, .styled-select-menu::-webkit-scrollbar-button:single-button { display:block; width:8px; height:10px; border:0; background-color:transparent; background-repeat:no-repeat; background-size:6px 4px; }
+.detail-content::-webkit-scrollbar-button:vertical:decrement, .table-shell::-webkit-scrollbar-button:vertical:decrement, .sidebar::-webkit-scrollbar-button:vertical:decrement, .settings-modal::-webkit-scrollbar-button:vertical:decrement, .styled-select-menu::-webkit-scrollbar-button:vertical:decrement { background-position:center 6px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='4' viewBox='0 0 6 4'%3E%3Cpath d='M1 3 3 1 5 3' fill='none' stroke='%237f9da8' stroke-width='.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.detail-content::-webkit-scrollbar-button:vertical:increment, .table-shell::-webkit-scrollbar-button:vertical:increment, .sidebar::-webkit-scrollbar-button:vertical:increment, .settings-modal::-webkit-scrollbar-button:vertical:increment, .styled-select-menu::-webkit-scrollbar-button:vertical:increment { background-position:center 0; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='4' viewBox='0 0 6 4'%3E%3Cpath d='M1 1 3 3 5 1' fill='none' stroke='%237f9da8' stroke-width='.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.detail-content::-webkit-scrollbar-corner, .table-shell::-webkit-scrollbar-corner, .sidebar::-webkit-scrollbar-corner, .settings-modal::-webkit-scrollbar-corner, .styled-select-menu::-webkit-scrollbar-corner { background: transparent; }
+.detail-content, .table-shell, .sidebar, .settings-modal, .styled-select-menu { box-sizing: border-box; scrollbar-gutter: stable; }
+.virtual-spacer { height: auto !important; cursor: default !important; background: transparent !important; animation: none !important; }
+.virtual-spacer:hover { box-shadow: none !important; }
+
+@media (max-width: 1370px) {
+  .coordinate-search { left: 60%; width: clamp(256px, 24vw, 328px); }
+  .brand-copy h1 { font-size: 17px; }
+  .brand-copy .eyebrow { font-size: 8px; }
+  .probe-colour-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-height: 790px) {
+  .coordinate-search { top: 15px; height: 35px; }
+  .coordinate-search button { height: 22px; }
+}
+

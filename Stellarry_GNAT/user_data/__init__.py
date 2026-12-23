@@ -1,0 +1,1 @@
+"""Persistent survey result storage."""

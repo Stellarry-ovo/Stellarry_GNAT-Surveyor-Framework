@@ -1,0 +1,969 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Stellarry_GNAT星球勘测器</title>
+    <script src="/_i18n.js?v=8.4.1"></script>
+  <script>
+    // Resolve appearance before loading CSS, without waiting for application metadata.
+    (() => {
+      const root = document.documentElement, query = new URLSearchParams(location.search);
+      const panel = query.get("panel");
+      let settings = /*INITIAL_APPEARANCE*/null;
+      if (panel === "detail" || panel === "results") {
+        root.dataset.panel = panel;
+        try {
+          const key = `panel-appearance-${panel}`;
+          const snapshot = JSON.parse(localStorage.getItem(key));
+          localStorage.removeItem(key);
+          if (snapshot && Date.now() - snapshot.at < 30000) {
+            settings = snapshot.settings;
+            window.panelOrigin = snapshot.origin;
+          }
+        } catch {}
+      }
+      window.initialAppearance = settings;
+      const theme = root.dataset.theme = settings?.theme || "light";
+      if (!settings) return;
+      const set = (key, value) => root.style.setProperty("--" + key, value);
+      set("edge-strength", (settings.edge_brightness?.[theme] ?? (theme === "dark" ? 100 : 45)) + "%");
+      const rate = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : Number(settings.motion_speed);
+      root.toggleAttribute("data-motion-off", !rate);
+      set("motion-time", rate ? 1 / rate : 0);
+      const rgb = color => color.slice(1).match(/../g).map(x => parseInt(x, 16));
+      if (theme === "custom") {
+        for (const [key, value] of Object.entries(settings)) {
+          if (key.startsWith("custom_")) set(key.replaceAll("_", "-"), value);
+        }
+        const [r,g,b] = rgb(settings.custom_card_color);
+        root.style.colorScheme = 299*r + 587*g + 114*b >= 145000 ? "light" : "dark";
+        set("accent", settings.custom_accent_color);
+        set("accent-rgb", rgb(settings.custom_accent_color).join(","));
+      }
+      if (theme === "transparent") {
+        const accent = settings.transparent_accent_color || "#39C5BB";
+        set("transparent-text-color", settings.transparent_text_color || "#F1F6FA");
+        set("transparent-accent-color", accent);
+        set("transparent-accent-rgb", rgb(accent).join(","));
+        set("background-blur", [0,8,20][settings.background_blur] + "px");
+        for (const part of ["card","button"]) {
+          const color = settings[part + "_background_color"];
+          const alpha = settings[part === "card" ? "background_transparency" : "button_background_transparency"] / 100;
+          const prefix = "transparent-" + part + "-";
+          set(prefix + "color", color);
+          set(prefix + "rgb", rgb(color).join(","));
+          set(prefix + "alpha", alpha);
+          set(prefix + "fill", `rgba(${rgb(color)},${alpha})`);
+        }
+      }
+      performance.mark("appearance-seeded");
+    })();
+  </script>
+    <link rel="stylesheet" href="/styles.css?v=8.4.1" />
+    <link rel="stylesheet" href="/preferences.css?v=8.4.1" />
+    <link rel="stylesheet" href="/_public.css?v=8.4.1" />
+    <link rel="stylesheet" href="/relief.css?v=8.4.1-panels2" />
+  </head>
+  <body>
+  <div id="themeBackground" aria-hidden="true" hidden>
+    <img id="themeBackgroundImage" alt="">
+    <video id="themeBackgroundVideo" muted loop autoplay playsinline></video>
+  </div>
+    <div class="ambient ambient-a"></div>
+    <div class="ambient ambient-b"></div>
+    <div class="ambient ambient-c"></div>
+
+    <div
+      id="agreement"
+      class="modal-overlay agreement-overlay open"
+      aria-hidden="false"
+    >
+      <section class="agreement-modal glass">
+        <div class="agreement-brand">
+          <img src="/icon.png" alt="" />
+          <div>
+            <p class="eyebrow">STELLARRY GNAT</p>
+            <h2>用户协议</h2>
+          </div>
+        </div>
+        <p class="agreement-copy">
+          非商业/研究用途许可，仅供参考学习，禁止联机滥用、商业分发、破坏游戏公平。
+        </p>
+        <div class="agreement-notice">
+          <strong>QQ群</strong>
+          <span>1群：884609884（如满请加2群、3群）</span>
+          <span>2群：618088968</span>
+          <span>3群：50056075</span>
+          <span>更新通知群：341814940</span>
+          <ol>
+            <li>本工具完全免费；如果您是付费得到本工具，说明您已遭受欺骗。</li>
+            <li>严禁商用、转卖、收费代扫及乐土坐标交易。不得冒充作者或移除署名。</li>
+            <li>类地乐土评分标准 V2.0：狐狸与九月心。</li>
+          </ol>
+        </div>
+        <div class="credit-grid">
+          <div>
+            <small>作者</small><strong>星空</strong
+            ><span>QQ 3050703251 · 2707630187</span>
+          </div>
+          <div>
+            <small>重要数据提供</small><strong>北海星辰</strong
+            ><span>QQ 292409758</span>
+          </div>
+        </div>
+        <label class="agreement-label" for="agreementText"
+          >请在 <b id="countdown">60</b> 秒内输入： <strong
+            >我已确认并同意协议</strong
+          ></label
+        >
+        <div class="agreement-confirm">
+          <input
+            id="agreementText"
+            autocomplete="off"
+            spellcheck="false"
+          /><button id="accept" class="button button-primary" type="button">
+            确认并进入
+          </button>
+        </div>
+        <p id="agreementError" class="error"></p>
+      </section>
+    </div>
+
+    <main class="app-shell">
+      <header class="glass header-card">
+        <div class="brand-mark" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </div>
+        <div class="brand-copy">
+          <p class="eyebrow">
+            <span class="eyebrow-product">NO MAN'S SKY · </span
+            ><span>PROCEDURAL DISCOVERY</span>
+          </p>
+          <div class="brand-title-row">
+            <h1>
+              <span class="brand-product">Stellarry_GNAT <i>//</i></span
+              ><span class="brand-purpose">星球勘测中枢</span>
+            </h1>
+            <div class="generation-profile-controls">
+              <label
+                class="scoring-profile-control profile-manage-control"
+                for="scoringProfileSelect"
+              >
+                <small>评分版本</small
+                ><select
+                  id="scoringProfileSelect"
+                  aria-label="评分版本"
+                ></select>
+                <button
+                  id="deleteScoringProfile"
+                  class="profile-delete"
+                  type="button"
+                  aria-label="删除评分版本"
+                  title="删除评分版本"
+                >
+                  ×
+                </button>
+              </label>
+              <label
+                class="scoring-profile-control profile-manage-control"
+                for="searchFilterSelect"
+              >
+                <small>筛选器</small
+                ><select
+                  id="searchFilterSelect"
+                  aria-label="搜索筛选器"
+                ></select>
+                <button
+                  id="deleteSearchFilter"
+                  class="profile-delete"
+                  type="button"
+                  aria-label="删除筛选器"
+                  title="删除筛选器"
+                >
+                  ×
+                </button>
+              </label>
+            </div>
+          </div>
+        </div>
+        <form
+          id="coordinateSearchForm"
+          class="coordinate-search"
+          autocomplete="off"
+        >
+          <svg class="coordinate-search-icon" viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="6.5" cy="6.5" r="5"/><path d="M10 10l4.5 4.5"/>
+      </svg><label for="coordinateInput"
+            ><input
+              id="coordinateInput"
+              name="portal"
+              type="text"
+              maxlength="12"
+              spellcheck="false"
+              placeholder="输入 12 位坐标" /></label
+          ><button id="coordinateSearchButton" type="submit">
+            <span>生成</span><i></i>
+          </button>
+        </form>
+        <div class="header-status">
+          <div class="status-copy">
+            <span id="runLabel">初始化中</span>
+            <small id="version">v8.4.1-Framework · 等待游戏</small>
+          </div>
+          <div id="pulse" class="pulse" data-state="idle"><i></i></div>
+        </div>
+        <button
+          id="refreshButton"
+          class="icon-button refresh-button"
+          type="button"
+          aria-label="刷新界面"
+          title="刷新界面"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M20 11a8.1 8.1 0 0 0-14.9-4.3L3 10m0 0V4m0 6h6M4 13a8.1 8.1 0 0 0 14.9 4.3L21 14m0 0v6m0-6h-6"
+            />
+          </svg>
+          <i class="refresh-pending" aria-hidden="true"></i>
+        </button>
+        <button id="pinWindowButton" class="icon-button pin-window-button" type="button" aria-label="置顶窗口" title="置顶窗口" aria-pressed="false" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v2l-2 1v5l3.5 3v1H5.5v-1L9 11V6L7 5Z"/><path d="M12 15v6"/></svg>
+      </button>
+          <button id="settingsButton"
+          class="icon-button"
+          type="button"
+          aria-label="打开设置"
+          title="设置"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M12 8.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4Zm8.1 3.2c0-.6-.1-1.2-.2-1.8l2-1.5-2-3.5-2.5 1a8 8 0 0 0-3.1-1.8L14 1.8h-4l-.4 2.6a8 8 0 0 0-3.1 1.8l-2.5-1-2 3.5 2 1.5A8.6 8.6 0 0 0 3.9 12c0 .6.1 1.2.2 1.8l-2 1.5 2 3.5 2.5-1a8 8 0 0 0 3.1 1.8l.4 2.6h4l.4-2.6a8 8 0 0 0 3.1-1.8l2.5 1 2-3.5-2-1.5c.1-.6.2-1.2.2-1.8Z"
+            />
+          </svg>
+        </button>
+        <div class="window-controls" aria-label="窗口控制">
+          <button
+            id="windowMinimize"
+            class="window-button"
+            type="button"
+            aria-label="最小化"
+            title="最小化"
+          >
+            <i></i>
+          </button>
+          <button
+            id="windowMaximize"
+            class="window-button"
+            type="button"
+            aria-label="最大化或还原"
+            title="最大化或还原"
+          >
+            <b></b>
+          </button>
+          <button
+            id="windowClose"
+            class="window-button window-close"
+            type="button"
+            aria-label="关闭"
+            title="关闭"
+          >
+            <span></span>
+          </button>
+        </div>
+      </header>
+
+      <section class="workspace">
+        <aside class="glass sidebar">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">SURVEY TARGET</p>
+              <h2><button class="fold-title" aria-expanded="true" aria-controls="categoryGrid" type="button">勘测星球类别</button></h2>
+            </div>
+            <button id="toggleCategories" class="text-button" type="button">
+              取消全选
+            </button>
+          </div>
+          <div class="fold-slot"><div
+            id="categoryGrid"
+            class="category-grid"
+            aria-label="星球类别"
+          ></div></div>
+
+          <div class="parameter-block">
+          <div class="divider"></div>
+          <div class="section-heading compact">
+            <div>
+              <p class="eyebrow">PARAMETERS</p>
+              <h2><button class="fold-title" aria-expanded="false" aria-controls="parameterFields" type="button">搜索参数</button></h2>
+            </div>
+          </div>
+          <div class="search-actions">
+            <button id="start" class="button button-primary" type="button">
+              <span class="button-icon">▶</span>开始勘测
+            </button>
+            <button id="pause" class="button" type="button" disabled>
+              <span class="button-icon">Ⅱ</span>暂停
+            </button>
+            <button
+              id="stop"
+              class="button button-danger"
+              type="button"
+              disabled
+            >
+              <span class="button-icon">■</span>停止
+            </button>
+          </div>
+
+          <div class="fold-slot"><div id="parameterFields" inert>
+          <div class="field-grid">
+            <label class="field"><span>周目数</span><input id="galaxy" type="number" min="1" max="256" value="1"></label>
+            <label class="field"><span>最低分</span><input id="minimumInput" type="number" min="-100" max="123" value="100"></label>
+            <div class="field field-wide status-field">
+              <span>游戏状态</span><strong id="gameState">等待检测</strong>
+            </div>
+          </div>
+          <div class="scan-controls">
+          <div class="progress-track"><i id="progressBar"></i></div>
+          <p id="statusText" class="status-text">Stellarry_GNAT 正在初始化…</p>
+          <div class="secondary-filter-row">
+            <label class="secondary-mode-toggle"><input id="secondaryModeToggle" type="checkbox"><span>数据库二次筛选</span></label>
+            <label class="secondary-filter-control profile-manage-control" for="secondaryFilterSelect">
+              <select id="secondaryFilterSelect" aria-label="二次筛选器"></select>
+              <button id="deleteSecondaryFilter" class="profile-delete" type="button" aria-label="删除二次筛选器" title="删除二次筛选器">×</button>
+            </label>
+          </div>
+          <p id="secondaryStatus" class="field-note" role="status"></p>
+          <div class="stats-row">
+            <div class="scan-throughput">
+              <span>已勘测星系</span><strong id="systems">0</strong
+              ><small>当前会话</small>
+            </div>
+            <div>
+              <span>已收录</span><strong id="planets">0</strong
+              ><small><i id="rate">0.00</i> 星球/秒</small>
+            </div>
+          </div>
+          <p class="sidebar-tip">
+            勘测记录保存在 user_data 分库目录，重启后不会重复已勘测坐标。
+          </p>
+          </div>
+          </div></div>
+          </div>
+        </aside>
+
+        <section class="main-content">
+          <article class="glass detail-card">
+            <div class="section-heading detail-heading">
+              <div>
+                <p class="eyebrow">PLANET ARCHIVE</p>
+                <div class="archive-heading-title"><h2>星球详细信息</h2><button id="exportDetailPng" class="archive-export" type="button" disabled>导出为 PNG 图片</button></div>
+              </div>
+              <div class="detail-heading-actions">
+                <button
+                  id="popoutDetail"
+                  class="panel-popout-button"
+                  type="button"
+                  aria-label="在独立窗口打开星球详细信息"
+                  title="在独立窗口打开"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="M14.2 5.7h4.1v4.1M18.3 5.7l-4.7 4.7M10.4 13.6l-4.7 4.7M5.7 14.2v4.1h4.1"
+                    />
+                  </svg>
+                </button>
+                <span id="detailGradeTag" hidden></span>
+                <div id="detailBadge" class="detail-badge hidden"></div>
+              </div>
+            </div>
+            <div id="detailActionRow" hidden>
+              <button id="detailNativeJump" class="button detail-jump-button" type="button" disabled title="使用恢复点传送，不会修改自动存档">传送至该坐标</button>
+            </div>
+            <div id="detailContent" class="detail-content empty-state">
+              <div class="planet-orbit"><i></i><b></b></div>
+              <h3>选择一颗星球查看完整档案</h3>
+              <p>
+                未查看结果会在列表左上角显示红点；打开详情后，仅清除当前一条提醒。
+              </p>
+            </div>
+          </article>
+
+          <div id="gradeToolbar" class="grade-toolbar">
+            <button id="favoritesButton" class="grade-settings-button glass favorite-star" type="button" aria-label="收藏夹" title="收藏夹" aria-pressed="false"></button>
+            <nav id="gradeRail" class="grade-rail glass" aria-label="星球评级">
+              <div class="grade-indicator"></div>
+            </nav>
+            <button
+              id="gradeSettingsButton"
+              class="grade-settings-button glass"
+              type="button"
+              aria-label="等级栏设置"
+              title="等级栏设置"
+            >
+              ⚙
+            </button>
+          </div>
+
+          <article class="glass results-card">
+            <div class="section-heading results-heading">
+              <div>
+                <p class="eyebrow">DISCOVERED WORLDS</p>
+                <div class="archive-heading-title"><h2 id="resultsHeadingTitle">已收录星球</h2><button id="exportResultsExcel" class="archive-export" type="button">导出为 Excel 表格</button></div>
+              </div>
+              <div class="results-heading-actions">
+                <div class="legend">
+                  <i></i>尚未查看<span>·</span>序号按当前评级独立排列
+                </div>
+                <button
+                  id="popoutResults"
+                  class="panel-popout-button"
+                  type="button"
+                  aria-label="在独立窗口打开已收录星球"
+                  title="在独立窗口打开"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="M14.2 5.7h4.1v4.1M18.3 5.7l-4.7 4.7M10.4 13.6l-4.7 4.7M5.7 14.2v4.1h4.1"
+                    />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div class="table-shell">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="dot-column"></th>
+                    <th>序号</th>
+                    <th>分数</th>
+                    <th>传送门坐标</th>
+                    <th>星球上传</th>
+                    <th>星球名字</th>
+                  </tr>
+                </thead>
+                <tbody id="resultRows"></tbody>
+              </table>
+              <div id="noResults" class="no-results hidden">
+                当前筛选条件下还没有收录结果
+              </div>
+            </div>
+            <nav id="resultPager" aria-label="星球列表分页"></nav>
+          </article>
+        </section>
+      </section>
+    </main>
+
+    <div id="settingsOverlay" class="modal-overlay" aria-hidden="true">
+      <section
+        class="settings-modal glass"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settingsTitle"
+      >
+        <button
+          id="closeSettings"
+          class="modal-close"
+          type="button"
+          aria-label="关闭"
+        >
+          ×
+        </button>
+        <p class="eyebrow">PREFERENCES</p>
+        <h2 id="settingsTitle">设置</h2>
+        <p class="settings-description">
+          调整界面与勘测偏好；传送前请选择与游戏当前载入一致的存档。
+        </p>
+        <nav class="settings-tabs" aria-label="设置分类"><button type="button" data-settings-tab="appearance" class="selected">外观与窗口</button><button type="button" data-settings-tab="survey">勘测与刷新</button><button type="button" data-settings-tab="game">游戏与存档</button><button type="button" data-settings-tab="about">关于</button></nav>
+        <div class="settings-subsection language-settings">
+          <label class="field"><span>界面语言</span>
+            <select id="languageSelect" data-no-translate aria-label="Interface language">
+              <option value="zh-CN">简体中文</option><option value="en">English</option>
+            </select>
+          </label>
+        </div>
+              <div class="theme-options" data-settings-group="appearance" role="group" aria-label="颜色模式">
+        <h3>颜色模式</h3>
+        <button class="theme-option" data-theme-choice="light" type="button">
+          <span class="theme-preview light-preview"><i></i><b></b></span>
+          <span><strong>亮色模式</strong></span>
+          <em>✓</em>
+        </button>
+        <button class="theme-option" data-theme-choice="dark" type="button">
+          <span class="theme-preview dark-preview"><i></i><b></b></span>
+          <span><strong>暗色模式</strong></span>
+          <em>✓</em>
+        </button>
+        <button class="theme-option" data-theme-choice="cream" type="button">
+          <span class="theme-preview"><i></i><b></b></span>
+          <strong>香草拿铁</strong><em>✓</em>
+        </button>
+        <button class="theme-option" data-theme-choice="matcha" type="button">
+          <span class="theme-preview"><i></i><b></b></span>
+          <strong>抹茶奶霜</strong><em>✓</em>
+        </button>
+        <button class="theme-option" data-theme-choice="peach" type="button">
+          <span class="theme-preview"><i></i><b></b></span>
+          <strong>蜜桃奶油</strong><em>✓</em>
+        </button>
+        <button class="theme-option" data-theme-choice="berry" type="button">
+          <span class="theme-preview"><i></i><b></b></span>
+          <strong>蓝莓奶酪</strong><em>✓</em>
+        </button>
+        <button class="theme-option" data-theme-choice="seafoam" type="button">
+          <span class="theme-preview"><i></i><b></b></span>
+          <strong>海盐奶霜</strong><em>✓</em>
+        </button>
+        <button class="theme-option" data-theme-choice="caramel" type="button">
+          <span class="theme-preview"><i></i><b></b></span>
+          <strong>焦糖布丁</strong><em>✓</em>
+        </button>
+        <div class="theme-option-wrap custom-theme-option-wrap">
+          <button class="theme-option" data-theme-choice="custom" type="button">
+            <span class="theme-preview custom-preview"><i></i><b></b></span>
+            <strong>自定义主题</strong><em>✓</em>
+          </button>
+          <button id="customThemeEditButton" class="theme-edit-button" type="button" aria-label="编辑自定义主题" title="编辑自定义主题">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>
+          </button>
+        </div>
+        <div class="theme-option-wrap transparent-theme-option-wrap">
+          <button class="theme-option" data-theme-choice="transparent" type="button">
+            <span class="theme-preview transparent-preview"><i></i><b></b></span>
+            <strong>全透明</strong><em>✓</em>
+          </button>
+          <button id="transparentThemeEditButton" class="theme-edit-button" type="button" aria-label="编辑全透明主题" title="编辑全透明主题">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>
+          </button>
+        </div>
+      </div>
+        <div class="settings-subsection">
+          <h3>导入旧勘测器数据库</h3>
+          <p class="settings-description">只查找评分版本、筛选器和二筛分支匹配的旧库。收录和收藏直接合并到当前数据库，不覆盖已有记录，也不修改旧库。</p>
+          <label class="field save-directory-field">
+            <span>旧勘测器文件夹</span>
+            <span class="save-directory-control">
+              <input id="legacyDirectory" type="text" spellcheck="false" readonly aria-label="旧勘测器文件夹">
+              <button id="browseLegacyDirectory" class="button" type="button">选择文件夹</button>
+            </span>
+          </label>
+          <label class="field">
+            <span>匹配到的旧数据库</span>
+            <select id="legacyDatabaseSelect" aria-label="选择旧数据库">
+              <option value="">先选择旧勘测器文件夹</option>
+            </select>
+          </label>
+          <div class="restore-actions legacy-database-actions">
+            <button id="refreshLegacyDatabases" class="button" type="button">重新查找</button>
+            <button id="importLegacyDatabase" class="button button-primary" type="button" disabled>导入选中数据库</button>
+            <button id="importDatabaseFile" type="button" class="button">选择数据库并导入</button>
+          </div>
+          <p id="legacyDatabaseStatus" class="field-note" role="status" style="white-space:pre-line;overflow-wrap:anywhere"></p>
+        </div>
+        <div class="settings-subsection">
+          <p class="eyebrow">DATA UPDATE</p>
+          <h3>数据刷新</h3>
+          <div
+            class="refresh-mode-control"
+            role="radiogroup"
+            aria-label="数据刷新模式"
+          >
+            <button
+              class="refresh-mode-option"
+              data-refresh-choice="auto"
+              type="button"
+              role="radio"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M20 11a8.1 8.1 0 0 0-14.9-4.3L3 10m0 0V4m0 6h6M4 13a8.1 8.1 0 0 0 14.9 4.3L21 14m0 0v6m0-6h-6"
+                />
+              </svg>
+              <span>自动刷新</span><small>实时</small>
+            </button>
+            <button
+              class="refresh-mode-option"
+              data-refresh-choice="manual"
+              type="button"
+              role="radio"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3v9l3 2m6-2a9 9 0 1 1-3-6.7" />
+              </svg>
+              <span>手动刷新</span><small>按需</small>
+            </button>
+          </div>
+        </div>
+        <div class="settings-subsection">
+          <p class="eyebrow">SAFE PARALLELISM</p>
+          <h3>多线程加速</h3>
+          <button id="multithreadingToggle" class="threading-toggle" type="button" role="switch" aria-checked="false">
+            <span><strong>启用多线程</strong><small id="multithreadingNote">关闭时使用单候选线程</small></span>
+            <i aria-hidden="true"><b></b></i>
+          </button>
+        </div>
+        <div class="settings-subsection">
+          <p class="eyebrow">WINDOW BEHAVIOUR</p>
+        <div class="edge-control">
+          <h3><label for="edgeBrightness">凹凸感强度</label></h3>
+          <input id="edgeBrightness" type="range" min="0" max="100" step="1" value="100"
+            aria-label="凹凸感强度" title="同步调节受光边与背光边的对比">
+          <output for="edgeBrightness" id="edgeValue">100%</output>
+        </div>
+        <div class="motion-options" role="group" aria-label="动画速度">
+          <h3>动画速度</h3>
+          <button type="button" data-speed="0">关闭</button>
+          <button type="button" data-speed="0.5">0.5×</button>
+          <button type="button" data-speed="0.75">0.75×</button>
+          <button type="button" data-speed="1" aria-pressed="true">1×</button>
+          <button type="button" data-speed="1.5">1.5×</button>
+          <button type="button" data-speed="2">2×</button>
+          <small hidden>系统已开启减少动态效果，动画已暂停。</small>
+        </div>
+<h3>关闭主面板</h3>
+          <div
+            class="close-behavior-control"
+            role="radiogroup"
+            aria-label="关闭主面板时的行为"
+          >
+            <button
+              class="close-behavior-option"
+              data-close-behavior="ask"
+              type="button"
+              role="radio"
+            >
+              <i aria-hidden="true"></i
+              ><span
+                ><strong>每次询问</strong><small>关闭时选择去向</small></span
+              >
+            </button>
+            <button
+              class="close-behavior-option"
+              data-close-behavior="tray"
+              type="button"
+              role="radio"
+            >
+              <i aria-hidden="true"></i
+              ><span
+                ><strong>最小化到系统托盘</strong
+                ><small>继续在后台运行</small></span
+              >
+            </button>
+            <button
+              class="close-behavior-option"
+              data-close-behavior="exit"
+              type="button"
+              role="radio"
+            >
+              <i aria-hidden="true"></i
+              ><span
+                ><strong>直接退出</strong><small>结束程序与扫描</small></span
+              >
+            </button>
+          </div>
+        </div>
+        <div class="settings-subsection restore-point-tool">
+          <p class="eyebrow">DIRECT RESTORE JUMP</p>
+          <h3>游戏连接与存档</h3>
+          <p class="settings-description">
+            仅修改恢复点槽并调用游戏原生恢复点重载；不会修改自动存档。
+          </p>
+          <label class="field">
+            <span>游戏进程（PID）</span>
+            <span class="save-directory-control">
+              <select id="gameProcessSelect" aria-label="选择游戏进程">
+                <option value="0">未选择进程 · 游戏功能不可用</option>
+              </select>
+              <button id="refreshGameProcesses" class="button" type="button">
+                刷新进程
+              </button>
+            </span>
+          </label>
+          <p id="gameProcessNote" class="field-note">
+            默认不连接任何游戏。请选择正确进程；选项显示 PID，路径会显示在此处。
+          </p>
+          <label class="field save-directory-field">
+            <span>游戏 NMS.exe</span>
+            <span class="save-directory-control">
+              <input
+                id="gamePath"
+                type="text"
+                spellcheck="false"
+                aria-label="游戏 NMS.exe 路径"
+              />
+              <button id="browseGameExecutable" class="button" type="button">
+                浏览
+              </button>
+            </span>
+          </label>
+          <p class="field-note">
+            启动游戏并载入存档后，勘测器会连接当前受支持的游戏版本。
+          </p>
+          <div class="runtime-calibration">
+            <div>
+                <strong id="calibrationHeading">游戏版本校准</strong>
+                <div id="calibrationMeter" hidden>
+                  <progress id="calibrationProgress" max="100" value="0" aria-labelledby="calibrationHeading"></progress>
+                  <span id="calibrationPercent" aria-hidden="true">0%</span>
+                </div>
+                <span id="calibrationVersion" class="calibration-version" hidden></span>
+              <small id="calibrationStatus">尚未执行版本校准</small>
+            </div>
+            <button id="calibrateRuntime" class="button" type="button">
+              自动校准游戏版本
+            </button>
+          </div>
+          <label class="field save-directory-field">
+            <span>Steam 存档目录</span>
+            <span class="save-directory-control">
+              <input
+                id="saveDirectory"
+                type="text"
+                spellcheck="false"
+                aria-label="Steam 存档目录"
+              />
+              <button id="browseSaveDirectory" class="button" type="button">
+                浏览
+              </button>
+            </span>
+          </label>
+          <label class="field"><span>用于传送的游戏存档</span><span class="save-directory-control"><select id="saveSlotSelect" aria-label="用于传送的游戏存档"><option value="0">未选择存档 · 传送不可用</option></select><button id="refreshSaveSlots" class="button" type="button">刷新列表</button></span></label>
+          <p id="saveSlotNote" class="field-note">请选择与游戏当前载入相同的存档，并保存。切换游戏存档后也需更新此选择。</p>
+          <details class="restore-advanced"><summary>高级：手动恢复点坐标</summary>
+          <div class="restore-grid">
+            <label class="field"
+              ><span>周目数</span
+              ><input
+                id="restoreGalaxy"
+                type="number"
+                min="1"
+                max="256"
+                value="8"
+            /></label>
+            <label class="field restore-portal"
+              ><span>传送门坐标</span
+              ><input
+                id="restorePortal"
+                maxlength="12"
+                placeholder="例如 22170CBAE1BC"
+            /></label>
+            <label class="field"
+              ><span>玩家 X</span><input id="restoreX" type="number" step="any"
+            /></label>
+            <label class="field"
+              ><span>玩家 Y</span><input id="restoreY" type="number" step="any"
+            /></label>
+            <label class="field"
+              ><span>玩家 Z</span><input id="restoreZ" type="number" step="any"
+            /></label>
+          </div>
+          <div class="restore-actions">
+            <button id="readRestorePoint" class="button" type="button">
+              读取当前恢复点
+            </button>
+            <button
+              id="applyRestorePoint"
+              class="button button-primary"
+              type="button"
+            >
+              写入并重载恢复点
+            </button>
+          </div>
+          <p id="restorePointStatus" class="field-note">
+            恢复点与自动存档是两个独立槽位，本功能只操作恢复点。
+          </p>
+          </details>
+        </div>
+        <div class="settings-subsection credits-card">
+          <p class="eyebrow">CREDITS</p>
+          <h3>项目署名</h3>
+          <div class="credit-grid">
+            <div>
+              <small>作者</small><strong>星空</strong
+              ><span>QQ 3050703251 · 2707630187</span>
+            </div>
+            <div>
+              <small>重要数据提供</small><strong>北海星辰</strong
+              ><span>QQ 292409758</span>
+            </div>
+          </div>
+        </div>
+        <div class="settings-foot">
+          <span id="refreshModeNote">自动同步界面数据</span
+          ><button
+            id="saveSettings"
+            class="button button-primary"
+            type="button"
+          >
+            保存并完成
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <div id="gradeSettingsOverlay" class="modal-overlay" aria-hidden="true">
+      <section
+        class="grade-settings-modal glass"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="gradeSettingsTitle"
+      >
+        <button
+          id="closeGradeSettings"
+          class="modal-close"
+          type="button"
+          aria-label="关闭"
+        >
+          ×
+        </button>
+        <p class="eyebrow">GRADE RANGES</p>
+        <h2 id="gradeSettingsTitle">等级栏设置</h2>
+        <p class="settings-description">
+          可设置 2–10 个等级；最低分须从高到低排列。
+        </p>
+        <div id="gradeSettingsRows" class="grade-settings-rows"></div>
+        <div class="grade-settings-actions">
+          <button id="addGradeRow" class="button" type="button">
+            ＋ 添加等级</button
+          ><button
+            id="saveGradeSettings"
+            class="button button-primary"
+            type="button"
+          >
+            保存并应用
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <div
+      id="closeChoiceOverlay"
+      class="modal-overlay close-choice-overlay"
+      aria-hidden="true"
+    >
+      <section
+        class="close-choice-modal glass"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="closeChoiceTitle"
+      >
+        <button
+          id="cancelCloseChoice"
+          class="modal-close"
+          type="button"
+          aria-label="取消关闭"
+        >
+          ×
+        </button>
+        <p class="eyebrow">CLOSE MAIN PANEL</p>
+        <h2 id="closeChoiceTitle">关闭主面板</h2>
+        <p class="settings-description">
+          请选择让勘测器继续在后台运行，还是直接退出程序。
+        </p>
+        <div class="close-choice-actions">
+          <button
+            id="closeToTray"
+            class="close-choice-button tray-choice"
+            type="button"
+          >
+            <i aria-hidden="true"></i
+            ><span
+              ><strong>最小化到系统托盘</strong
+              ><small>保留当前任务与数据写入</small></span
+            >
+          </button>
+          <button
+            id="closeAndExit"
+            class="close-choice-button exit-choice"
+            type="button"
+          >
+            <i aria-hidden="true"></i
+            ><span
+              ><strong>直接退出</strong
+              ><small>安全停止任务并关闭程序</small></span
+            >
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <div id="assetOverlay" class="modal-overlay" aria-hidden="true">
+      <section class="asset-modal glass">
+        <button id="closeAssets" class="modal-close" type="button">×</button>
+        <p class="eyebrow">GAME RESOURCE PREVIEW</p>
+        <h2>游戏资源预览</h2>
+        <div id="assetGrid" class="asset-grid"></div>
+      </section>
+    </div>
+
+    <div id="toast" class="toast" role="status"></div>
+  <div id="transparentThemeOverlay" class="modal-overlay" aria-hidden="true">
+    <section class="transparent-theme-modal glass" role="dialog" aria-modal="true" aria-labelledby="transparentThemeTitle">
+      <button id="transparentThemeClose" class="modal-close" type="button" aria-label="关闭">×</button>
+      <h2 id="transparentThemeTitle">全透明主题</h2>
+      <p class="settings-description">未选择背景时透出桌面；模糊效果仅作用于所选图片或视频。更换背景会保留模糊度和透明度。</p>
+      <div class="transparent-theme-settings">
+        <div class="transparent-control">
+          <span id="backgroundBlurLabel">模糊效果</span>
+          <div id="backgroundBlur" class="segmented-control background-blur-control" role="group" aria-labelledby="backgroundBlurLabel">
+            <button type="button" data-background-blur="0" aria-pressed="true">无</button>
+            <button type="button" data-background-blur="1" aria-pressed="false">柔和</button>
+            <button type="button" data-background-blur="2" aria-pressed="false">强</button>
+          </div>
+        </div>
+        <div class="transparent-control">
+          <span id="videoSoundLabel">视频声音</span>
+          <div id="videoSound" class="segmented-control background-blur-control" role="group" aria-labelledby="videoSoundLabel" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+            <button type="button" data-video-muted="true" aria-pressed="true">静音</button>
+            <button type="button" data-video-muted="false" aria-pressed="false">有声</button>
+          </div>
+        </div>
+        <label class="transparent-control">
+          <span>卡片颜色 / 透明度 <output id="cardSurfaceValue" for="cardSurfaceColor cardSurfaceOpacity">#132427 · 56%</output></span>
+          <span class="transparent-color-opacity"><input id="cardSurfaceColor" type="color" value="#132427" aria-label="卡片颜色"><input id="cardSurfaceColorCode" class="transparent-color-code" type="text" value="#132427" maxlength="7" spellcheck="false" aria-label="卡片颜色十六进制色号"><input id="cardSurfaceOpacity" type="range" min="0" max="100" step="1" value="56"></span>
+        </label>
+        <label class="transparent-control">
+          <span>按钮颜色 / 透明度 <output id="buttonSurfaceValue" for="buttonSurfaceColor buttonSurfaceOpacity">#112528 · 52%</output></span>
+          <span class="transparent-color-opacity"><input id="buttonSurfaceColor" type="color" value="#112528" aria-label="按钮颜色"><input id="buttonSurfaceColorCode" class="transparent-color-code" type="text" value="#112528" maxlength="7" spellcheck="false" aria-label="按钮颜色十六进制色号"><input id="buttonSurfaceOpacity" type="range" min="0" max="100" step="1" value="52"></span>
+        </label>
+        <label class="transparent-control"><span>文字</span><span class="transparent-color-opacity"><input id="transparentTextColor" type="color" value="#F1F6FA" aria-label="透明主题文字颜色"><input id="transparentTextColorCode" class="transparent-color-code" type="text" value="#F1F6FA" maxlength="7" spellcheck="false" aria-label="透明主题文字色号"></span></label>
+        <label class="transparent-control"><span>强调色</span><span class="transparent-color-opacity"><input id="transparentAccentColor" type="color" value="#39C5BB" aria-label="透明主题强调色"><input id="transparentAccentColorCode" class="transparent-color-code" type="text" value="#39C5BB" maxlength="7" spellcheck="false" aria-label="透明主题强调色色号"></span></label>
+        <div class="transparent-media-actions">
+          <button id="chooseThemeBackground" class="button" type="button">选择图片或视频</button>
+          <button id="clearThemeBackground" class="button" type="button">清除背景</button>
+          <small id="themeBackgroundName">未选择背景</small>
+        </div>
+        <div class="transparent-editor-actions">
+          <button id="cancelTransparentTheme" class="button" type="button">取消</button>
+          <button id="applyTransparentTheme" class="button button-primary" type="button">应用设置</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="customThemeOverlay" class="modal-overlay" aria-hidden="true">
+    <section class="custom-theme-modal glass" role="dialog" aria-modal="true" aria-labelledby="customThemeTitle">
+      <button id="customThemeClose" class="modal-close" type="button" aria-label="关闭">×</button>
+      <h2 id="customThemeTitle">自定义主题</h2>
+      <p class="settings-description">分别设置页面、卡片、按钮、文字与强调色。此主题使用不透明颜色，调整时会即时预览。</p>
+      <div class="custom-theme-settings">
+        <label class="transparent-control"><span>页面背景</span><span class="transparent-color-opacity"><input id="customPageColor" type="color" value="#E2EAF0" aria-label="页面背景颜色"><input id="customPageColorCode" class="transparent-color-code" type="text" value="#E2EAF0" maxlength="7" spellcheck="false" aria-label="页面背景色号"></span></label>
+        <label class="transparent-control"><span>卡片与面板</span><span class="transparent-color-opacity"><input id="customCardColor" type="color" value="#EFF3F5" aria-label="卡片与面板颜色"><input id="customCardColorCode" class="transparent-color-code" type="text" value="#EFF3F5" maxlength="7" spellcheck="false" aria-label="卡片与面板色号"></span></label>
+        <label class="transparent-control"><span>按钮</span><span class="transparent-color-opacity"><input id="customButtonColor" type="color" value="#EBF1F5" aria-label="按钮颜色"><input id="customButtonColorCode" class="transparent-color-code" type="text" value="#EBF1F5" maxlength="7" spellcheck="false" aria-label="按钮色号"></span></label>
+        <label class="transparent-control"><span>文字</span><span class="transparent-color-opacity"><input id="customTextColor" type="color" value="#1C3143" aria-label="文字颜色"><input id="customTextColorCode" class="transparent-color-code" type="text" value="#1C3143" maxlength="7" spellcheck="false" aria-label="文字色号"></span></label>
+        <label class="transparent-control"><span>强调色</span><span class="transparent-color-opacity"><input id="customAccentColor" type="color" value="#66CCFF" aria-label="强调色"><input id="customAccentColorCode" class="transparent-color-code" type="text" value="#66CCFF" maxlength="7" spellcheck="false" aria-label="强调色色号"></span></label>
+        <div class="transparent-editor-actions"><button id="cancelCustomTheme" class="button" type="button">取消</button><button id="applyCustomTheme" class="button button-primary" type="button">应用设置</button></div>
+      </div>
+    </section>
+  </div>
+
+    <script src="/_tauri_bridge.js"></script>
+    <script src="/vendor/html-to-image/html-to-image.js"></script>
+    <script src="/_motion.js"></script>
+    <script src="/app.js?v=8.4.1"></script>
+    <script src="/_appearance.js?v=8.4.1-panels2"></script>
+    <script src="/_archive.js"></script>
+    <script src="/_secondary_ui.js"></script>
+  </body>
+</html>

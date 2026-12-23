@@ -1,0 +1,862 @@
+{
+  "schema": "stellarry-gnat-scoring-v1",
+  "supported_biome_domains": [
+    "LUSH"
+  ],
+  "planet_type_scope": [
+    {
+      "biome_domain": "LUSH",
+      "native_biome_id": 0,
+      "subtype_ids": [
+        1,
+        2,
+        3,
+        7,
+        13,
+        14,
+        15,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        27
+      ]
+    }
+  ],
+  "id": "v2.0",
+  "label": "V2.0",
+  "base_score": 0,
+  "description": "类地／乐土双评分；扫描按类别选用一套，停止后可切换并保存。",
+  "scoring_systems": [
+    {
+      "id": "earth",
+      "label": "类地",
+      "applicable_when": {
+        "field": "category",
+        "op": "in",
+        "value": [
+          "标A",
+          "标B",
+          "遗迹",
+          "泡泡",
+          "浮岛",
+          "浮花",
+          "巨树",
+          "海花",
+          "稀蘑",
+          "繁蘑",
+          "石头",
+          "故障",
+          "寄生",
+          "沼泽",
+          "丛林"
+        ]
+      },
+      "scan_when": {
+        "field": "category",
+        "op": "in",
+        "value": [
+          "标A",
+          "标B",
+          "巨树",
+          "丛林"
+        ]
+      },
+      "tag": {
+        "letter": "R",
+        "color": "#84A740",
+        "minimum_score": 82,
+        "minimum_grade": "A"
+      },
+      "rule_items": [
+        "item_001",
+        "item_002",
+        "item_003",
+        "item_004",
+        "item_005",
+        "item_006",
+        "item_007",
+        "item_008",
+        "item_009",
+        "item_010",
+        "item_011",
+        "item_012",
+        "item_013",
+        "item_014",
+        "item_015",
+        "item_016",
+        "item_017",
+        "item_018",
+        "item_019",
+        "item_020",
+        "item_021",
+        "item_022",
+        "item_023",
+        "item_024",
+        "item_025",
+        "item_026",
+        "item_027",
+        "item_028",
+        "item_029",
+        "item_030",
+        "item_031",
+        "item_032",
+        "item_033",
+        "item_034",
+        "item_035",
+        "item_036",
+        "item_037"
+      ]
+    },
+    {
+      "id": "paradise",
+      "label": "乐土",
+      "applicable_when": {
+        "field": "category",
+        "op": "in",
+        "value": [
+          "标A",
+          "标B",
+          "遗迹",
+          "泡泡",
+          "浮岛",
+          "浮花",
+          "巨树",
+          "海花",
+          "稀蘑",
+          "繁蘑",
+          "石头",
+          "故障",
+          "寄生",
+          "沼泽",
+          "丛林"
+        ]
+      },
+      "scan_when": {
+        "all": [
+          {
+            "field": "category",
+            "op": "in",
+            "value": [
+              "标A",
+              "标B",
+              "遗迹",
+              "泡泡",
+              "浮岛",
+              "浮花",
+              "巨树",
+              "海花",
+              "稀蘑",
+              "繁蘑",
+              "石头",
+              "故障",
+              "寄生",
+              "沼泽",
+              "丛林"
+            ]
+          },
+          {
+            "not": {
+              "field": "category",
+              "op": "in",
+              "value": [
+                "标A",
+                "标B",
+                "巨树",
+                "丛林"
+              ]
+            }
+          }
+        ]
+      },
+      "rule_items": [
+        "item_001",
+        "item_002",
+        "item_003",
+        "item_004",
+        "item_005",
+        "item_006",
+        "item_007",
+        "item_008",
+        "item_009",
+        "item_010",
+        "item_011",
+        "item_012",
+        "item_013",
+        "item_014",
+        "item_015",
+        "item_016",
+        "item_038",
+        "item_018",
+        "item_019",
+        "item_039",
+        "item_040",
+        "item_041",
+        "item_024",
+        "item_025",
+        "item_026",
+        "item_027",
+        "item_028",
+        "item_029",
+        "item_030",
+        "item_031",
+        "item_032",
+        "item_033",
+        "item_034",
+        "item_035",
+        "item_036",
+        "item_037"
+      ]
+    }
+  ],
+  "grades": [
+    {
+      "name": "EX",
+      "minimum": 100
+    },
+    {
+      "name": "SSS",
+      "minimum": 98
+    },
+    {
+      "name": "SS",
+      "minimum": 95
+    },
+    {
+      "name": "S",
+      "minimum": 90
+    },
+    {
+      "name": "A",
+      "minimum": 82
+    },
+    {
+      "name": "B",
+      "minimum": 75
+    },
+    {
+      "name": "C",
+      "minimum": 60
+    },
+    {
+      "name": "D",
+      "minimum": 50
+    },
+    {
+      "name": "E",
+      "minimum": -1000
+    }
+  ],
+  "scoring_items": [
+    {
+      "id": "item_001",
+      "name": "无风暴",
+      "when": {
+        "field": "flags.stormless",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": 20,
+        "paradise": 20
+      }
+    },
+    {
+      "id": "item_002",
+      "name": "低护卫",
+      "when": {
+        "field": "flags.sentinel_low",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": 20,
+        "paradise": 20
+      }
+    },
+    {
+      "id": "item_003",
+      "name": "高护卫",
+      "when": {
+        "field": "flags.sentinel_high",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": 10,
+        "paradise": 10
+      }
+    },
+    {
+      "id": "item_004",
+      "name": "有海",
+      "when": {
+        "field": "flags.sea",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": 8,
+        "paradise": 8
+      }
+    },
+    {
+      "id": "item_005",
+      "name": "蓝海",
+      "when": {
+        "field": "flags.water_8",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": 8,
+        "paradise": 8
+      }
+    },
+    {
+      "id": "item_006",
+      "name": "正常地形",
+      "when": {
+        "field": "flags.terrain_5",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": 5,
+        "paradise": 5
+      }
+    },
+    {
+      "id": "item_007",
+      "name": "高山／紫色正常地形",
+      "when": {
+        "field": "flags.terrain_3",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": 3,
+        "paradise": 3
+      }
+    },
+    {
+      "id": "item_008",
+      "name": "地形泡泡气候",
+      "when": {
+        "field": "flags.terrain_humid",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": 2,
+        "paradise": 2
+      }
+    },
+    {
+      "id": "item_009",
+      "name": "地形湿润气候",
+      "when": {
+        "field": "flags.terrain_weather_10",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": 1,
+        "paradise": 1
+      }
+    },
+    {
+      "id": "item_010",
+      "name": "正常动物",
+      "when": {
+        "field": "flags.normal_fauna",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": 2,
+        "paradise": 3
+      }
+    },
+    {
+      "id": "item_011",
+      "name": "常驻彩虹",
+      "when": {
+        "field": "flags.constant_rainbow",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": 1,
+        "paradise": 1
+      }
+    },
+    {
+      "id": "item_012",
+      "name": "浅色沙滩",
+      "when": {
+        "field": "flags.light_sand",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": 1,
+        "paradise": 1
+      }
+    },
+    {
+      "id": "item_013",
+      "name": "发光海岸",
+      "when": {
+        "field": "flags.foam_emission",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": 1,
+        "paradise": 1
+      }
+    },
+    {
+      "id": "item_014",
+      "name": "巨型星球补偿",
+      "when": {
+        "field": "flags.giant_compensation",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": 3,
+        "paradise": 3
+      }
+    },
+    {
+      "id": "item_015",
+      "name": "天色雾色满分",
+      "when": {
+        "field": "flags.day_fog_full",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": 16,
+        "paradise": 16
+      }
+    },
+    {
+      "id": "item_016",
+      "name": "天色雾色部分分",
+      "when": {
+        "field": "flags.day_fog_partial",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": 13,
+        "paradise": 13
+      }
+    },
+    {
+      "id": "item_017",
+      "name": "绿草",
+      "when": {
+        "field": "grass_primary_colour_family",
+        "op": "eq",
+        "value": "Green"
+      },
+      "points_by_system": {
+        "earth": 8
+      }
+    },
+    {
+      "id": "item_018",
+      "name": "普通宇宙背景",
+      "when": {
+        "all": [
+          {
+            "field": "native_space_sky_colour_set_raw",
+            "op": "eq",
+            "value": 0
+          },
+          {
+            "field": "native_space_sky_colour_index",
+            "op": "in",
+            "value": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9
+            ]
+          }
+        ]
+      },
+      "points_by_system": {
+        "earth": 1,
+        "paradise": 2
+      }
+    },
+    {
+      "id": "item_019",
+      "name": "0／1／2级冲突",
+      "when": {
+        "field": "conflict_level_raw",
+        "op": "in",
+        "value": [
+          0,
+          1,
+          2
+        ]
+      },
+      "points_by_system": {
+        "earth": 1,
+        "paradise": 1
+      }
+    },
+    {
+      "id": "item_020",
+      "name": "单太阳",
+      "when": {
+        "field": "native_system_sun_count",
+        "op": "eq",
+        "value": 1
+      },
+      "points_by_system": {
+        "earth": 1
+      }
+    },
+    {
+      "id": "item_021",
+      "name": "有卫星",
+      "when": {
+        "field": "flags.has_moon",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": 1
+      }
+    },
+    {
+      "id": "item_022",
+      "name": "无空气单卫星",
+      "when": {
+        "all": [
+          {
+            "field": "flags.true_moon",
+            "op": "truthy"
+          },
+          {
+            "field": "moon_count",
+            "op": "eq",
+            "value": 1
+          }
+        ]
+      },
+      "points_by_system": {
+        "earth": 1
+      }
+    },
+    {
+      "id": "item_023",
+      "name": "正常海底",
+      "when": {
+        "all": [
+          {
+            "field": "water_active",
+            "op": "truthy"
+          },
+          {
+            "field": "underwater_decoration_index",
+            "op": "in",
+            "value": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              7,
+              9,
+              10
+            ]
+          }
+        ]
+      },
+      "points_by_system": {
+        "earth": 1
+      }
+    },
+    {
+      "id": "item_024",
+      "name": "无星环",
+      "when": {
+        "field": "has_rings",
+        "op": "falsy"
+      },
+      "points_by_system": {
+        "earth": 2
+      },
+      "otherwise_points_by_system": {
+        "paradise": 1
+      },
+      "names_by_system": {
+        "paradise": "有星环"
+      }
+    },
+    {
+      "id": "item_025",
+      "name": "主树绿",
+      "when": {
+        "all": [
+          {
+            "not": {
+              "field": "category",
+              "op": "in",
+              "value": [
+                "稀蘑",
+                "繁蘑",
+                "石头",
+                "故障",
+                "寄生"
+              ]
+            }
+          },
+          {
+            "field": "leaf_primary_colour_family",
+            "op": "eq",
+            "value": "Green"
+          }
+        ]
+      },
+      "points_by_system": {
+        "earth": 2,
+        "paradise": 2
+      }
+    },
+    {
+      "id": "item_026",
+      "name": "副树绿",
+      "when": {
+        "all": [
+          {
+            "not": {
+              "field": "category",
+              "op": "in",
+              "value": [
+                "稀蘑",
+                "繁蘑",
+                "石头",
+                "故障",
+                "寄生"
+              ]
+            }
+          },
+          {
+            "field": "leaf_primary_colour_family",
+            "op": "ne",
+            "value": "Green"
+          },
+          {
+            "field": "leaf_secondary_colour_family",
+            "op": "eq",
+            "value": "Green"
+          }
+        ]
+      },
+      "points_by_system": {
+        "earth": 1,
+        "paradise": 1
+      }
+    },
+    {
+      "id": "item_027",
+      "name": "无树",
+      "when": {
+        "field": "category",
+        "op": "in",
+        "value": [
+          "稀蘑",
+          "繁蘑",
+          "石头",
+          "故障",
+          "寄生"
+        ]
+      },
+      "points_by_system": {
+        "earth": 1,
+        "paradise": 1
+      }
+    },
+    {
+      "id": "item_028",
+      "name": "无树泡泡气候",
+      "when": {
+        "all": [
+          {
+            "field": "category",
+            "op": "in",
+            "value": [
+              "稀蘑",
+              "繁蘑"
+            ]
+          },
+          {
+            "field": "weather_index",
+            "op": "eq",
+            "value": 12
+          }
+        ]
+      },
+      "points_by_system": {
+        "earth": 1,
+        "paradise": 1
+      }
+    },
+    {
+      "id": "item_029",
+      "name": "飞行蠕虫（含眼型）",
+      "when": {
+        "field": "flags.flying_worm",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": -30,
+        "paradise": -30
+      }
+    },
+    {
+      "id": "item_030",
+      "name": "严重滤镜",
+      "when": {
+        "field": "flags.filter_severe",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": -10,
+        "paradise": -10
+      }
+    },
+    {
+      "id": "item_031",
+      "name": "轻微滤镜",
+      "when": {
+        "field": "flags.filter_minor",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": -5,
+        "paradise": -5
+      }
+    },
+    {
+      "id": "item_032",
+      "name": "地狱滤镜",
+      "when": {
+        "field": "flags.filter_hell",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": -50,
+        "paradise": -50
+      }
+    },
+    {
+      "id": "item_033",
+      "name": "76滤镜",
+      "when": {
+        "field": "flags.filter_76",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": -3,
+        "paradise": -3
+      }
+    },
+    {
+      "id": "item_034",
+      "name": "泰坦蠕虫",
+      "when": {
+        "field": "flags.no_titan_worm",
+        "op": "falsy"
+      },
+      "points_by_system": {
+        "earth": -5,
+        "paradise": -5
+      }
+    },
+    {
+      "id": "item_035",
+      "name": "黑沙",
+      "when": {
+        "field": "flags.black_sand",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": -5,
+        "paradise": -5
+      }
+    },
+    {
+      "id": "item_036",
+      "name": "夜间危害",
+      "when": {
+        "field": "flags.night_hazard",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "earth": -5,
+        "paradise": -5
+      }
+    },
+    {
+      "id": "item_037",
+      "name": "邪恶虫群",
+      "when": {
+        "field": "flags.no_evil_swarm",
+        "op": "falsy"
+      },
+      "points_by_system": {
+        "earth": -5,
+        "paradise": -5
+      }
+    },
+    {
+      "id": "item_038",
+      "name": "绿白粉草",
+      "when": {
+        "field": "flags.grass",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "paradise": 8
+      }
+    },
+    {
+      "id": "item_039",
+      "name": "单卫星",
+      "when": {
+        "field": "moon_count",
+        "op": "eq",
+        "value": 1
+      },
+      "points_by_system": {
+        "paradise": 1
+      }
+    },
+    {
+      "id": "item_040",
+      "name": "双卫星",
+      "when": {
+        "field": "moon_count",
+        "op": "gte",
+        "value": 2
+      },
+      "points_by_system": {
+        "paradise": 2
+      }
+    },
+    {
+      "id": "item_041",
+      "name": "海面水晶",
+      "when": {
+        "field": "flags.sea_crystals",
+        "op": "truthy"
+      },
+      "points_by_system": {
+        "paradise": 1
+      }
+    }
+  ],
+  "scoring_items_schema": "stellarry-shared-scoring-items-v1"
+}

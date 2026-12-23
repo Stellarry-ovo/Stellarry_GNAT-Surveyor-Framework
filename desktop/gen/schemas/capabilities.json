@@ -1,0 +1,1 @@
+{"desktop-local-ui":{"identifier":"desktop-local-ui","description":"本机勘测器主窗口和同步窗口","remote":{"urls":["http://127.0.0.1:*/*"]},"local":true,"windows":["main","detail","results"],"permissions":["core:default","allow-desktop-action","allow-desktop-smoke-report","allow-save-export"]}}

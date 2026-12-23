@@ -1,0 +1,39 @@
+# Python caches and local test output
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# User state and generated output
+/user_data/
+outputs/
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# Build and release artifacts
+.build/
+desktop/target/
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+release/
+*.exe
+*.dll
+*.obj
+*.lib
+*.exp
+*.pdb
+*.zip
+*.7z
+
+# Editor and operating-system noise
+.vs/
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+*.user
+*.suo

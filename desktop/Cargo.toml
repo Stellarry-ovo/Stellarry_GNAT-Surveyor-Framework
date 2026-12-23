@@ -1,0 +1,27 @@
+[package]
+name = "stellarry-surveyor-desktop"
+version = "8.4.1"
+edition = "2021"
+authors = ["星空"]
+description = "Stellarry_GNAT 星球勘测器桌面界面"
+
+[[bin]]
+name = "Stellarry_GNAT"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-single-instance = "2"
+rfd = "0.15"
+arboard = "3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

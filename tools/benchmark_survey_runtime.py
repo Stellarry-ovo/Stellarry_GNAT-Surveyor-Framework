@@ -1,0 +1,143 @@
+"""Local live-game benchmark; never changes the production rate limit."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from Stellarry_GNAT.integrations.game_session import GameSession
+from Stellarry_GNAT.framework.search.scanner import SurveyScanner
+from Stellarry_GNAT.user_data.database import SurveyDatabase
+from Stellarry_GNAT.framework.template_registry import FrameworkRegistry
+from Stellarry_GNAT.framework.intersection_plan import compile_intersection_plan
+from Stellarry_GNAT.web.server_core import CATEGORIES
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--seconds", type=float, default=12.0)
+    parser.add_argument("--production", action="store_true", help="Measure the universal Lush configuration")
+    parser.add_argument("--control-test", action="store_true", help="Exercise pause, resume and stop")
+    args = parser.parse_args()
+    results = []
+    modes = (("无类别门槛完整生成", None), ("单类别早退", [14]))
+    if args.production:
+        modes = (("通用Lush实际配置", "production"),)
+    for name, subtypes in modes:
+        with tempfile.TemporaryDirectory(prefix="surveyor-benchmark-") as directory:
+            database = SurveyDatabase(Path(directory) / "survey.db")
+            session = GameSession(ROOT)
+            plan = {
+                "schema": "stellarry-gnat-runtime-stage-plan-v1",
+                "sha256": ("A" if subtypes is None else "B") * 64,
+                "required_fields": ["category", "score_flags"],
+                "pre_score_gates": [], "post_score_gates": [],
+            }
+            transform = lambda item: item if item.get("runtime_stage") != "CATEGORY_REJECTED" else None
+            if subtypes == "production":
+                registry = FrameworkRegistry(ROOT / "framework", Path(directory) / "framework")
+                intersection = compile_intersection_plan(
+                    registry.get("scoring", "v1.6.8"),
+                    registry.get("filter", "universal.no_filter"),
+                )
+                plan = intersection.runtime_request(CATEGORIES)
+                def transform(item):
+                    if item.get("runtime_stage") == "CATEGORY_REJECTED" or int(item.get("biome", -1)) != 0:
+                        return None
+                    if item.get("category") not in CATEGORIES or not intersection.accepts_before_score(item):
+                        return None
+                    required = registry.required_score_flag_mask("v1.6.8")
+                    if required & ~int(item.get("score_flags_known_mask", 0)):
+                        raise RuntimeError("Native scoring fields incomplete")
+                    score, grade = registry.score("v1.6.8", score_flags=int(item["score_flags"]), category=str(item["category"]))
+                    item.update(score=score, grade=grade, scoring_profile="v1.6.8")
+                    if not intersection.accepts_after_score({**item, "raw_score": score}):
+                        return None
+                    if score < 100:
+                        return None
+                    item.update(search_filter="universal.no_filter", intersection_plan_sha256=intersection.sha256)
+                    return item
+            elif subtypes is not None:
+                plan["native_category_subtypes"] = subtypes
+            timings = {"runtime_seconds": 0.0, "runtime_calls": 0, "transform_seconds": 0.0, "transform_calls": 0, "db_seconds": 0.0, "db_calls": 0, "full_details": 0, "slow_calls": []}
+            original_survey = session.survey_system
+            original_commit = database.commit_batch
+            def timed_survey(*args, **kwargs):
+                start = time.monotonic()
+                try:
+                    result = original_survey(*args, **kwargs)
+                    full = sum(item.get("runtime_stage") != "CATEGORY_REJECTED" for item in result["positions"])
+                    timings["full_details"] += full
+                    duration = time.monotonic() - start
+                    if duration >= 0.5:
+                        timings["slow_calls"].append((round(duration, 3), full, len(result["positions"])))
+                    return result
+                finally:
+                    timings["runtime_seconds"] += time.monotonic() - start
+                    timings["runtime_calls"] += 1
+            def timed_transform(item):
+                start = time.monotonic()
+                try:
+                    return transform(item)
+                finally:
+                    timings["transform_seconds"] += time.monotonic() - start
+                    timings["transform_calls"] += 1
+            def timed_commit(*args, **kwargs):
+                start = time.monotonic()
+                try:
+                    return original_commit(*args, **kwargs)
+                finally:
+                    timings["db_seconds"] += time.monotonic() - start
+                    timings["db_calls"] += 1
+            session.survey_system = timed_survey
+            database.commit_batch = timed_commit
+            scanner = SurveyScanner(
+                database, session,
+                transform=timed_transform,
+                execution_plan=lambda: plan, rate_limit=None,
+            )
+            started = time.monotonic()
+            control = {}
+            try:
+                scanner.start(1)
+                if args.control_test:
+                    time.sleep(max(1.0, args.seconds / 2))
+                    scanner.pause()
+                    before_pause = scanner.state.snapshot()
+                    time.sleep(1.0)
+                    after_pause = scanner.state.snapshot()
+                    control["pause_count_stable"] = (
+                        before_pause["systems"] == after_pause["systems"]
+                        and before_pause["planets"] == after_pause["planets"]
+                    )
+                    scanner.resume()
+                    time.sleep(max(1.0, args.seconds / 2))
+                else:
+                    time.sleep(max(1.0, args.seconds))
+            finally:
+                try:
+                    scanner.stop()
+                    state = scanner.state.snapshot()
+                    results.append({
+                        "mode": name, "systems": state["systems"],
+                        "planets": state["planets"], "stored": database.stats()["planets"],
+                        "elapsed_seconds": round(time.monotonic() - started, 2),
+                        "planets_per_second": state["rate"],
+                        "error": state["error"], "production_rate_limit": 50.0,
+                        "timings": {key: round(value, 3) if isinstance(value, float) else value for key, value in timings.items()},
+                        "control": control,
+                    })
+                finally:
+                    database.close()
+    print(json.dumps(results, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()
