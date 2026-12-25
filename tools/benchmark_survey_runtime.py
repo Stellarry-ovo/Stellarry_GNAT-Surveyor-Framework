@@ -25,15 +25,30 @@ def main() -> None:
     parser.add_argument("--seconds", type=float, default=12.0)
     parser.add_argument("--production", action="store_true", help="Measure the universal Lush configuration")
     parser.add_argument("--control-test", action="store_true", help="Exercise pause, resume and stop")
+    parser.add_argument("--pid", type=int, required=True, help="Explicit NMS.exe process ID")
+    parser.add_argument("--compatibility", type=Path, help="Compatibility cache used by the running test build")
+    parser.add_argument("--multithreading", action="store_true", help="Enable candidate preparation workers")
+    parser.add_argument("--scoring", default="v2.0", help="Scoring profile used by the production filter")
+    parser.add_argument(
+        "--rate-limit", type=float, default=None,
+        help="Measure the production scanner with a pacing limit (default: unlimited)",
+    )
     args = parser.parse_args()
+    benchmark_root = ROOT / ".build" / "benchmark-temp"
+    benchmark_root.mkdir(parents=True, exist_ok=True)
     results = []
     modes = (("无类别门槛完整生成", None), ("单类别早退", [14]))
     if args.production:
         modes = (("通用Lush实际配置", "production"),)
     for name, subtypes in modes:
-        with tempfile.TemporaryDirectory(prefix="surveyor-benchmark-") as directory:
+        with tempfile.TemporaryDirectory(
+            prefix="surveyor-benchmark-", dir=benchmark_root,
+        ) as directory:
             database = SurveyDatabase(Path(directory) / "survey.db")
-            session = GameSession(ROOT)
+            session = GameSession(
+                ROOT, compatibility_path=args.compatibility,
+                selected_pid=args.pid,
+            )
             plan = {
                 "schema": "stellarry-gnat-runtime-stage-plan-v1",
                 "sha256": ("A" if subtypes is None else "B") * 64,
@@ -44,20 +59,30 @@ def main() -> None:
             if subtypes == "production":
                 registry = FrameworkRegistry(ROOT / "framework", Path(directory) / "framework")
                 intersection = compile_intersection_plan(
-                    registry.get("scoring", "v1.6.8"),
+                    registry.get("scoring", args.scoring),
                     registry.get("filter", "universal.no_filter"),
                 )
                 plan = intersection.runtime_request(CATEGORIES)
                 def transform(item):
+                    # The production server projects derived facts before
+                    # scoring. Keep this benchmark on the same path instead
+                    # of treating compact native records as fully projected.
+                    from Stellarry_GNAT.framework.scoring_systems import project_fields
+                    project_fields(item)
                     if item.get("runtime_stage") == "CATEGORY_REJECTED" or int(item.get("biome", -1)) != 0:
                         return None
                     if item.get("category") not in CATEGORIES or not intersection.accepts_before_score(item):
                         return None
-                    required = registry.required_score_flag_mask("v1.6.8")
+                    required = registry.required_score_flag_mask(args.scoring)
                     if required & ~int(item.get("score_flags_known_mask", 0)):
                         raise RuntimeError("Native scoring fields incomplete")
-                    score, grade = registry.score("v1.6.8", score_flags=int(item["score_flags"]), category=str(item["category"]))
-                    item.update(score=score, grade=grade, scoring_profile="v1.6.8")
+                    score, grade = registry.score(
+                        args.scoring,
+                        score_flags=int(item["score_flags"]),
+                        category=str(item["category"]),
+                        context=item,
+                    )
+                    item.update(score=score, grade=grade, scoring_profile=args.scoring)
                     if not intersection.accepts_after_score({**item, "raw_score": score}):
                         return None
                     if score < 100:
@@ -66,8 +91,9 @@ def main() -> None:
                     return item
             elif subtypes is not None:
                 plan["native_category_subtypes"] = subtypes
-            timings = {"runtime_seconds": 0.0, "runtime_calls": 0, "transform_seconds": 0.0, "transform_calls": 0, "db_seconds": 0.0, "db_calls": 0, "full_details": 0, "slow_calls": []}
+            timings = {"runtime_seconds": 0.0, "runtime_calls": 0, "batch_seconds": 0.0, "batch_calls": 0, "batch_systems": 0, "transform_seconds": 0.0, "transform_calls": 0, "db_seconds": 0.0, "db_calls": 0, "full_details": 0, "slow_calls": []}
             original_survey = session.survey_system
+            original_survey_systems = getattr(session, "survey_systems", None)
             original_commit = database.commit_batch
             def timed_survey(*args, **kwargs):
                 start = time.monotonic()
@@ -82,6 +108,20 @@ def main() -> None:
                 finally:
                     timings["runtime_seconds"] += time.monotonic() - start
                     timings["runtime_calls"] += 1
+            def timed_survey_systems(*args, **kwargs):
+                start = time.monotonic()
+                try:
+                    result = original_survey_systems(*args, **kwargs)
+                    timings["batch_systems"] += len(result)
+                    timings["full_details"] += sum(
+                        item.get("runtime_stage") != "CATEGORY_REJECTED"
+                        for generated in result
+                        for item in generated.get("positions", [])
+                    )
+                    return result
+                finally:
+                    timings["batch_seconds"] += time.monotonic() - start
+                    timings["batch_calls"] += 1
             def timed_transform(item):
                 start = time.monotonic()
                 try:
@@ -97,16 +137,18 @@ def main() -> None:
                     timings["db_seconds"] += time.monotonic() - start
                     timings["db_calls"] += 1
             session.survey_system = timed_survey
+            if callable(original_survey_systems):
+                session.survey_systems = timed_survey_systems
             database.commit_batch = timed_commit
             scanner = SurveyScanner(
                 database, session,
                 transform=timed_transform,
-                execution_plan=lambda: plan, rate_limit=None,
+                execution_plan=lambda: plan, rate_limit=args.rate_limit,
             )
             started = time.monotonic()
             control = {}
             try:
-                scanner.start(1)
+                scanner.start(1, multithreading=args.multithreading)
                 if args.control_test:
                     time.sleep(max(1.0, args.seconds / 2))
                     scanner.pause()
@@ -131,6 +173,7 @@ def main() -> None:
                         "elapsed_seconds": round(time.monotonic() - started, 2),
                         "planets_per_second": state["rate"],
                         "error": state["error"], "production_rate_limit": 50.0,
+                        "batch_available": bool(getattr(session, "batch_survey_available", False)),
                         "timings": {key: round(value, 3) if isinstance(value, float) else value for key, value in timings.items()},
                         "control": control,
                     })

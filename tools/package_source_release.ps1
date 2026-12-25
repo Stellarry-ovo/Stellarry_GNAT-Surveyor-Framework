@@ -3,12 +3,25 @@ param([string]$OutputDirectory = '')
 $ErrorActionPreference = "Stop"
 $root = [System.IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 $release = if ($OutputDirectory) { [System.IO.Path]::GetFullPath($OutputDirectory) } else { Join-Path $root "release" }
-$archive = Join-Path $release "Stellarry_GNAT星球勘测器v8.4.1-Framework_Source.zip"
+$archive = Join-Path $release "Stellarry_GNAT星球勘测器v8.4.2-Framework_Source.zip"
 $excludedRoots = @(
     ".git", ".build", ".analysis", ".pytest_cache", "__pycache__", "release",
     "outputs", "research", "user_data"
 )
-$excludedSuffixes = @(".pyc", ".pyo", ".obj", ".pdb", ".ilk", ".lib", ".exp", ".log")
+$excludedSuffixes = @(
+    ".pyc", ".pyo", ".obj", ".pdb", ".ilk", ".lib", ".exp", ".log",
+    ".tmp", ".bak", ".orig", ".rej", ".swp"
+)
+$excludedNames = @(
+    "AGENTS.md", "CLAUDE.md", "GEMINI.md", "COPILOT.md", "INSTRUCTIONS.md",
+    "SKILL.md", ".cursorrules", ".clinerules", ".windsurfrules",
+    ".aider.conf.yml", ".aiderignore", "Thumbs.db", "Desktop.ini", ".DS_Store"
+)
+$excludedDirectories = @(
+    ".codex", ".claude", ".cursor", ".gemini", ".vscode", ".idea", ".vs",
+    ".aider", ".windsurf", ".continue", "prompts", "prompt", "handoff",
+    ".handoff", "提示词"
+)
 $runtimePackages = @("v645", "v179292", "adaptive_v7x_36c0")
 $runtimePackageFiles = @(
     "surveyor_runtime.dll", "surveyor_host.exe",
@@ -33,7 +46,12 @@ try {
     foreach ($file in $files) {
         $relative = $file.FullName.Substring($root.Length).TrimStart([char[]]@(92, 47))
         $segments = $relative -split '[\\/]'
+        $relativePosix = $relative -replace '\\', '/'
         if ($relative -eq 'Stellarry_GNAT.exe') { continue }
+        if ($excludedNames -contains $file.Name) { continue }
+        if ($segments | Where-Object { $excludedDirectories -contains $_ }) { continue }
+        if ($file.Name -match '^_tmp|\.(bak|tmp|orig|rej|swp)$') { continue }
+        if ($relativePosix -match '^docs/当前版本.*审计.*\.md$') { continue }
         if ($segments.Count -gt 0 -and $excludedRoots -contains $segments[0]) {
             continue
         }
@@ -63,9 +81,6 @@ try {
             continue
         }
         if ($file.Name -like "nms170268_*") {
-            continue
-        }
-        if ($file.Extension -eq ".enable") {
             continue
         }
         if ($file.Name -match '^surveyor_runtime_\d+_\d+\.dll$') {

@@ -5,9 +5,10 @@ import struct
 from pathlib import Path
 from typing import Any
 
-from ..framework.runtime_scoring import project_runtime_score_flags
-from .appearance_assets import grass_records, grass_texture_records
+from ..framework.runtime_scoring import project_runtime_score_flags, project_surface_colours
+from ..framework.conditions import Conditions
 from .native_catalogue import project_runtime_catalogue_fields
+from .appearance_assets import grass_records, grass_texture_records
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -319,7 +320,9 @@ def _creature_role_ids(item: dict[str, Any]) -> list[str]:
     return [str(value).upper() for value in item.get("fauna_presence_candidate_ids") or ()]
 
 
-def _project_runtime_group_fields(item: dict[str, Any], trees: list[int]) -> None:
+def _project_runtime_group_fields(
+    item: dict[str, Any], trees: list[int], groups: dict[str, list[str]],
+) -> None:
     """Expose source-qualified resource and butterfly facts from game output."""
     subtype = int(item.get("biome_subtype", -1)) if isinstance(item.get("biome_subtype"), int) else -1
     if trees:
@@ -330,10 +333,10 @@ def _project_runtime_group_fields(item: dict[str, Any], trees: list[int]) -> Non
     static_contract = _STATIC_RESOURCE_BY_SUBTYPE.get(subtype)
     if static_contract is not None:
         suffix, static_ids = static_contract
-        main_paths = [
+        main_paths = (
             str(value).replace("\\", "/").upper()
-            for value in _external_groups(item).get("MAIN", ())
-        ]
+            for value in groups.get("MAIN", ())
+        )
         if any(path.endswith(suffix) for path in main_paths):
             item["category_static_resource_ids"] = list(static_ids)
     if item.get("creature_roles_available") is True or "array_10_hex" in item:
@@ -376,16 +379,19 @@ def _creature_role_summary(item: dict[str, Any]) -> str | None:
     return "、".join(parts) or None
 
 
-def _descriptor_observations(item: dict[str, Any]) -> tuple[list[str], list[str], str | None]:
-    resources: list[str] = []
-    tokens: list[str] = []
+def _descriptor_observations(
+    item: dict[str, Any],
+) -> tuple[list[str], list[str], str | None, list[dict[str, Any]]]:
+    resources: dict[str, None] = {}
+    tokens: dict[str, None] = {}
+    grass: list[dict[str, Any]] = []
     sandworm_final_set: str | None = None
     for call in item.get("descriptor_calls") or ():
         if not isinstance(call, dict):
             continue
         resource = str(call.get("resource_path") or "")
-        if resource and resource not in resources:
-            resources.append(resource)
+        if resource:
+            resources[resource] = None
         try:
             raw = bytes.fromhex(str(call.get("tokens_hex") or ""))
         except ValueError:
@@ -393,51 +399,38 @@ def _descriptor_observations(item: dict[str, Any]) -> tuple[list[str], list[str]
         count = int(call.get("token_count") or 0)
         if count < 0 or count > 4096 or len(raw) != count * 0x20:
             continue
-        call_tokens: list[str] = []
+        call_tokens: dict[str, None] = {}
         for offset in range(0, len(raw), 0x20):
             element = raw[offset:offset + 0x20]
             for match in re.finditer(rb"[ -~]{3,31}", element):
                 value = match.group().decode("ascii").strip()
-                if value.startswith("_") and value not in call_tokens:
-                    call_tokens.append(value)
-                if value.startswith("_") and value not in tokens:
-                    tokens.append(value)
-        if "SANDWORM" in resource.upper():
+                if value.startswith("_"):
+                    call_tokens[value] = None
+        tokens.update(call_tokens)
+        path = resource.replace("\\", "/").upper()
+        if "SANDWORM" in path:
             committed_sets = [value for value in call_tokens if value.startswith("_SET_")]
             if committed_sets:
                 sandworm_final_set = committed_sets[-1]
-    return resources, tokens, sandworm_final_set
+        if "GRASS" in path and path.endswith(".SCENE.MBIN"):
+            observation = {"resource_path": path, "tokens": list(call_tokens)}
+            if observation not in grass:
+                grass.append(observation)
+    return list(resources), list(tokens), sandworm_final_set, grass
 
 
-def _grass_descriptor_observations(item: dict[str, Any]) -> list[dict[str, Any]]:
-    observations: list[dict[str, Any]] = []
-    for call in item.get("descriptor_calls") or ():
-        if not isinstance(call, dict):
-            continue
-        resource = str(call.get("resource_path") or "").replace("\\", "/").upper()
-        if "GRASS" not in resource or not resource.endswith(".SCENE.MBIN"):
-            continue
-        try:
-            raw = bytes.fromhex(str(call.get("tokens_hex") or ""))
-            count = int(call.get("token_count") or 0)
-        except (TypeError, ValueError):
-            continue
-        if count < 0 or count > 4096 or len(raw) != count * 0x20:
-            continue
-        tokens: list[str] = []
-        for offset in range(0, len(raw), 0x20):
-            element = raw[offset:offset + 0x20]
-            for match in re.finditer(rb"[ -~]{3,31}", element):
-                token = match.group().decode("ascii").strip()
-                if token.startswith("_") and token not in tokens:
-                    tokens.append(token)
-        observation = {"resource_path": resource, "tokens": tokens}
-        if observation not in observations:
-            observations.append(observation)
-    return observations
+_FINAL_SURFACE_FIELDS = (
+    "biome", "biome_subtype", "category", "planet_size", "weather_index",
+    "terrain_setting_index", "has_rings", "water_active", "water_style_index",
+    "sentinel_standard_level", "moon_count", "is_moon", "has_sandworms",
+    "grass_colour_family", "leaf_colour_family", "sand_colour_family",
+    "grass_primary_colour_family", "leaf_primary_colour_family", "leaf_secondary_colour_family",
+    "grass_primary_exact_colour_id", "grass_alt_primary_exact_colour_id",
+    "grass_alt_primary_colour_family", "native_day_sky_family", "atmosphere_fog_primary_family",
+)
 
 
-def enrich_runtime_result(result: dict[str, Any]) -> dict[str, Any]:
+def enrich_runtime_result(result: dict[str, Any], *, early_gates=()) -> dict[str, Any]:
     system_keys = (
         "portal", "galaxy_index", "galaxy_name", "system_seed", "system_seed_enabled", "system_name",
         "system_class", "system_race", "system_star_type", "system_screen_filter",
@@ -568,7 +561,7 @@ def enrich_runtime_result(result: dict[str, Any]) -> dict[str, Any]:
         if int(source.get("biome", -1)) == 0:
             subtype = int(source.get("biome_subtype", -1))
             source["category"] = LUSH_SUBTYPES.get(subtype, f"其他({subtype})")
-        if source.get("runtime_stage") == "CATEGORY_REJECTED":
+        if source.get("runtime_stage") in ("CATEGORY_REJECTED", "SCORE_REJECTED"):
             # Native category rejection deliberately skips every later
             # generator stage. Keep only the stage facts, topology and shared
             # system context assembled above; do not recreate an empty full
@@ -585,6 +578,13 @@ def enrich_runtime_result(result: dict[str, Any]) -> dict[str, Any]:
             for key, value in record.items()
             if key in source
         )
+        project_surface_colours(source)
+        project_runtime_catalogue_fields(source)
+        if early_gates:
+            partial = Conditions({key: source[key] for key in _FINAL_SURFACE_FIELDS if key in source})
+            if any(partial.check_normalized(gate["rule"])[0] is False for gate in early_gates):
+                source["runtime_stage"] = "FILTER_REJECTED"
+                continue
         source["fauna_presence_candidate_ids"] = _decode_ids(source.get("array_10_hex"), 0x10)
         source["extra_resource_hints"] = _decode_resource_hints(source.get("array_20_hex"))
         source["fauna_presence_candidate_count"] = len(source["fauna_presence_candidate_ids"])
@@ -597,10 +597,9 @@ def enrich_runtime_result(result: dict[str, Any]) -> dict[str, Any]:
         source["evil_swarm_present"] = (
             "GRUBS" in groups or "GRUBS_ALL" in groups or "BUGGRUBS" in option_text
         )
-        descriptor_resources, descriptor_tokens, sandworm_set = _descriptor_observations(source)
+        descriptor_resources, descriptor_tokens, sandworm_set, grass_observations = _descriptor_observations(source)
         source["descriptor_resource_paths"] = descriptor_resources
         source["descriptor_token_ids"] = descriptor_tokens
-        grass_observations = _grass_descriptor_observations(source)
         if grass_observations:
             source["grass_descriptor_observations"] = grass_observations
             source["lush_grass_records"] = grass_texture_records(grass_observations)
@@ -666,11 +665,10 @@ def enrich_runtime_result(result: dict[str, Any]) -> dict[str, Any]:
             source["lush_hqtree_capture_status"] = (
                 "CONFIRMED" if tree_numbers else "AWAITING_SURFACE_RUNTIME"
             )
-        _project_runtime_group_fields(source, tree_numbers)
-        project_runtime_score_flags(source)
-        project_runtime_catalogue_fields(source)
+        _project_runtime_group_fields(source, tree_numbers, groups)
+        project_runtime_score_flags(source, colours_ready=True)
         from ..framework.scoring_systems import project_fields
-        project_fields(source)
+        project_fields(source, catalogue_ready=True)
     return result
 
 
@@ -829,8 +827,9 @@ def build_full_detail_contract(item: dict[str, Any], *, portal: str, galaxy: int
         add(ocean, "murkiness", "浑浊度", item.get("water_murkiness"))
         if "sea_crystals" in item:
             add(ocean, "sea_crystals", "海面水晶", "有" if item["sea_crystals"] else "无")
-        underwater_paths = (_external_groups(item).get("UNDERWATER") or []) + (
-            _external_groups(item).get("UNDERWATERVFX") or []
+        object_groups = _external_groups(item)
+        underwater_paths = (object_groups.get("UNDERWATER") or []) + (
+            object_groups.get("UNDERWATERVFX") or []
         )
         add(ocean, "underwater", "水下群落对象表", "、".join(underwater_paths))
         add(ocean, "water_emission", "水体发光", _enum(item.get("water_emission_enum"), EMISSIONS, "发光"))

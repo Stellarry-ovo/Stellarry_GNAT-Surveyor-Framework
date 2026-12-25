@@ -1,6 +1,6 @@
-# Stellarry_GNAT星球勘测器 v8.4.1-Framework
+# Stellarry_GNAT星球勘测器 v8.4.2-Framework
 
-Stellarry_GNAT Planet Surveyor v8.4.1-Framework
+Stellarry_GNAT Planet Surveyor v8.4.2-Framework
 
 勘测器用于在《无人深空》中查找乐土星球。可以按类别、评分、草色、树号等条件筛选，也可以直接输入坐标查看星球信息，不用先传送到目标星球。
 
@@ -28,6 +28,8 @@ Surveys and previews do not require a save selection. Before teleporting, back u
 
 左上角选择 V2.0 和「通用（无筛选条件）」，勾选需要的星球类别，展开「搜索参数」，填写周目数和最低分，点「开始勘测」。
 
+坐标会先记录为待处理预约，完整结果写入数据库后才算已完成。停止、异常退出或断电后，下一次同一周目勘测会优先补扫未完成预约，不会因为预约记录而永久漏掉坐标。
+
 通用筛选器不额外加条件，界面设置的类别和最低分仍然有效。例如只勾选浮花，最低分填 100，99 分的浮花和 110 分的巨树都不会收录。
 
 已有坐标时，先选周目，再在顶部输入 12 位传送门坐标，点「生成」。例如欧几里得选第 1 周目，坐标填 `2108FE3B35A2`。同一坐标在不同周目可能对应不同星球。
@@ -35,6 +37,8 @@ Surveys and previews do not require a save selection. Before teleporting, back u
 点击已收录星球，默认显示评分和筛选用到的信息。停止任务后点「生成完整信息」，可以查看树木、草地、动物等外观。动物图片为物种原型参考。
 
 Select V2.0 and the universal filter in the upper left. Choose planet types, expand the search parameters, enter the galaxy number and minimum score, then start the survey.
+
+Coordinates are recorded as pending work before generation and are marked complete only after the full result is written to the database. After a stop, crash or power loss, the next survey of the same galaxy retries pending reservations first, so a reserved coordinate is not silently lost.
 
 The universal filter adds no conditions. Your planet types and minimum score still apply. For example, if you select only floating flowers and set the minimum to 100, neither a floating-flower planet scoring 99 nor a giant-tree planet scoring 110 will be saved.
 
@@ -58,13 +62,13 @@ Select a saved planet to see the fields used for scoring and filtering. Stop the
 
 ## 从旧版迁移 / Migrating from an earlier version
 
-退出旧版，备份 `user_data` 和 `framework`，新版解压到另一个文件夹。v8.4.1 只附带 V2.0 和通用筛选器。旧库使用其他模板的，先导入并选回原来的评分版本和筛选器，再到「设置 → 勘测与刷新 → 导入旧勘测器数据库」选择旧目录或数据库文件。
+退出旧版，备份 `user_data` 和 `framework`，新版解压到另一个文件夹。v8.4.2 只附带 V2.0 和通用筛选器。旧库使用其他模板的，先导入并选回原来的评分版本和筛选器，再到「设置 → 勘测与刷新 → 导入旧勘测器数据库」选择旧目录或数据库文件。
 
 手动选择文件时，一次库选 `Nromal` 文件夹里的 `finder.sqlite3`，二筛库选对应二次筛选器文件夹里的同名文件。
 
 收录和收藏直接合并到新版当前数据库，同一周目的重复坐标保留现有记录。导入不会修改旧库，也不会替换当前勘测进度。
 
-Close the previous version, back up `user_data` and `framework`, and extract the new release into a separate folder. Version 8.4.1 includes only V2.0 and the universal filter. Import and select any other profiles and filters used by your old database first. In **Settings → Survey and refresh**, choose the database import option and select the old folder or database file.
+Close the previous version, back up `user_data` and `framework`, and extract the new release into a separate folder. Version 8.4.2 includes only V2.0 and the universal filter. Import and select any other profiles and filters used by your old database first. In **Settings → Survey and refresh**, choose the database import option and select the old folder or database file.
 
 For manual selection, choose `finder.sqlite3` under `Nromal` for the primary database or the file of the same name under the relevant secondary filter’s folder.
 
@@ -111,3 +115,11 @@ Licensed for non-commercial study and research only. Online abuse, commercial di
 《No Man's Sky》及相关名称归各自权利人所有。勘测器为个人制作的社区工具，与 Hello Games 无关联，未经官方认可。
 
 *No Man’s Sky* and related names belong to their respective owners. Planet Surveyor is an independent community tool. It is neither affiliated with nor endorsed by Hello Games.
+
+本项目源代码以 GNU AGPL-3.0 许可发布，详见 [LICENSE](LICENSE)。
+
+The source code is licensed under GNU AGPL-3.0; see [LICENSE](LICENSE).
+
+使用与滥用限制详见 [USE_NOICE.md](USE_NOICE.md)。
+
+Usage and abuse restrictions are in [USE_NOICE.md](USE_NOICE.md).

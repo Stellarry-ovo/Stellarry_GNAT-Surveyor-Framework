@@ -157,7 +157,7 @@ Copy-Item -LiteralPath (Join-Path $root 'Stellarry_GNAT.exe') -Destination $publ
 $releaseDocuments = @(
     'README.md', '详细使用说明.txt', '评分版本与筛选器模板制作教程.txt',
     'JSON评分版本与筛选器制作教程.txt', '类地乐土评分标准2.0 (@狐狸与九月心).png',
-    '更新通知Q群341814940.txt'
+    '更新通知Q群341814940.txt', 'LICENSE', 'USE_NOICE.md'
 )
 $packageRoot = Join-Path $compiled 'package-layout'
 New-Item -ItemType Directory -Force -Path $packageRoot | Out-Null
@@ -178,7 +178,7 @@ $releaseScoring = Join-Path $releaseFramework 'scoring'
 New-Item -ItemType Directory -Force -Path $releaseFilters,$releaseScoring | Out-Null
 Copy-Item -LiteralPath (Join-Path $packageFilters '通用_无筛选条件.txt') -Destination $releaseFilters -Force
 Copy-Item -LiteralPath (Join-Path $packageScoring 'V2.0.json') -Destination $releaseScoring -Force
-$archive = Join-Path $output 'Stellarry_GNAT星球勘测器v8.4.1-Framework.zip'
+$archive = Join-Path $output 'Stellarry_GNAT星球勘测器v8.4.2-Framework.zip'
 Compress-Archive -Path (Join-Path $packageRoot '*') -DestinationPath $archive -Force
 $englishArchive = $archive.Replace('-Framework.zip', '-Framework_en.zip')
 New-Item -ItemType File -Path (Join-Path $packageRoot 'framework\default.en') | Out-Null

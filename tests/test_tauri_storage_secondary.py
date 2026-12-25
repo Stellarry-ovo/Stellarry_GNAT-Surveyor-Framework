@@ -84,7 +84,7 @@ def test_migration_secondary_isolation_and_restart(tmp_path, monkeypatch):
         state.close()
     resumed = server_core.State(root)
     try:
-        resumed.agreement.accept("我已确认并同意协议")
+        resumed.agreement.accept("I agree to the terms")
         assert resumed.settings["language"] == "en"
         assert resumed.settings["secondary_enabled"]
         assert len(resumed.database.recent(limit=None)) == 1

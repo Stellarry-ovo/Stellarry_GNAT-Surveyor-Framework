@@ -86,6 +86,27 @@ class FakeSession:
 
 
 class PublicFrameworkTests(unittest.TestCase):
+    def test_failed_generation_releases_without_discovery_or_manual_stop(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = SurveyDatabase(Path(directory) / "survey.db")
+            session = FakeSession()
+            session.survey_system = mock.Mock(side_effect=RuntimeError("generation failed"))
+            scanner = SurveyScanner(database, session)
+            try:
+                scanner.start(1)
+                deadline = time.monotonic() + 5
+                while (scanner.state.snapshot()["running"] or scanner.finishing) and time.monotonic() < deadline:
+                    time.sleep(.01)
+                self.assertEqual(scanner.state.snapshot()["error"], "generation failed")
+                self.assertEqual(session.discovery_requests, [])
+                self.assertEqual(session.release_calls, 1)
+                self.assertEqual(session.discovery_cancel_calls, 1)
+                self.assertIsNone(scanner._thread)
+                scanner.require_released()
+            finally:
+                scanner.stop()
+                database.close()
+
     def test_runtime_projects_primary_sand_colour_family(self) -> None:
         item = {
             "biome": 0, "biome_subtype": 14, "weather_index": 0,
@@ -1076,7 +1097,7 @@ class PublicFrameworkTests(unittest.TestCase):
             scanner.stop()
             self.assertGreaterEqual(database.stats()["systems"], 1)
             self.assertEqual(database.stats()["planets"], 0)
-            self.assertGreaterEqual(len(session.discovery_requests), 1)
+            self.assertEqual(session.discovery_requests, [])
             database.close()
 
     def test_legacy_full_generation_remains_available_after_schema_migration(self) -> None:
@@ -1350,7 +1371,9 @@ class PublicFrameworkTests(unittest.TestCase):
         self.assertNotIn("write_absolute_jump", discovery)
         self.assertNotIn("discovery_callback_detour", source)
         self.assertNotIn('found ? "UPLOADED"', source)
-        self.assertIn("lookup > 0 && record != nullptr", discovery)
+        self.assertIn("if (lookup > 0)", discovery)
+        self.assertIn('result.query_state = "NATIVE_NOT_UPLOADED"', discovery)
+        self.assertIn("record != nullptr", discovery)
         self.assertIn("state == 2 || state == 4", discovery)
         self.assertIn('result.query_state = "UPLOAD_PENDING"', discovery)
 
@@ -1408,7 +1431,7 @@ class PublicFrameworkTests(unittest.TestCase):
         self.assertLessEqual(stats["planets"] / elapsed, 51.0)
         self.assertGreaterEqual(stats["planets"] / elapsed, 5.0)
 
-    def test_scan_continues_when_a_system_has_no_matching_planets(self) -> None:
+    def test_scan_continues_when_a_system_has_no_matching_planets_without_upload_lookups(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = SurveyDatabase(Path(directory) / "survey.db")
             scanner = SurveyScanner(database, FakeSession(), transform=lambda _item: None)
@@ -1424,8 +1447,7 @@ class PublicFrameworkTests(unittest.TestCase):
         self.assertGreaterEqual(state["planets"], 8)
         self.assertEqual(state["error"], "")
         self.assertEqual(stats["planets"], 0)
-        self.assertTrue(scanner.session.discovery_requests)
-        self.assertTrue(all(portal.startswith("0") for _, portal in scanner.session.discovery_requests))
+        self.assertEqual(scanner.session.discovery_requests, [])
 
     def test_scan_passes_ordered_plan_to_current_game_session(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -1553,6 +1575,35 @@ class PublicFrameworkTests(unittest.TestCase):
         )
         self.assertTrue(_loader_access_denied(denied))
         self.assertFalse(_loader_access_denied(other))
+
+    def test_rapid_repause_freezes_discovery_and_allows_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = SurveyDatabase(Path(directory) / "survey.db")
+            session = FakeSession()
+            poll = mock.Mock(wraps=session.poll_system_upload_statuses)
+            session.poll_system_upload_statuses = poll
+            scanner = SurveyScanner(database, session)
+            try:
+                scanner.start(1)
+                scanner.pause()
+                for _ in range(4):
+                    scanner.resume()
+                    scanner.pause()
+                before = (poll.call_count, database.stats(), scanner.state.snapshot()["planets"])
+                time.sleep(.35)
+                self.assertEqual(before, (poll.call_count, database.stats(), scanner.state.snapshot()["planets"]))
+                scanner.stop()
+                scanner.require_released()
+                scanner.start(1)
+                deadline = time.monotonic() + 3
+                while not scanner.state.snapshot()["planets"] and time.monotonic() < deadline:
+                    time.sleep(.02)
+                self.assertGreater(scanner.state.snapshot()["planets"], 0)
+                scanner.stop()
+                self.assertEqual(session.release_calls, 2)
+            finally:
+                scanner.stop()
+                database.close()
 
     def test_pause_resume_and_stop_release_workers(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

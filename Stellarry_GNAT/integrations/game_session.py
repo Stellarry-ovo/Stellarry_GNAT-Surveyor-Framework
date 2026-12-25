@@ -21,6 +21,24 @@ from .calibration_progress import advance
 from ..data.runtime_detail_projection import enrich_runtime_result
 from .upload_status import verified_result
 
+try:
+    import orjson as _fast_json
+except ImportError:  # pragma: no cover - optional acceleration
+    _fast_json = None
+
+
+def _read_json(path: Path) -> Any:
+    """Read a runtime response with a fast parser when it is available.
+
+    The native bridge writes complete JSON documents.  Keeping the fallback
+    parser makes source builds portable while avoiding an unnecessary
+    bytes->text->Python JSON round trip in the survey hot path.
+    """
+    payload = path.read_bytes()
+    if _fast_json is not None:
+        return _fast_json.loads(payload)
+    return json.loads(payload)
+
 
 SUPPORTED_BUILDS = {
     "10BE6135ADD3A33D8F0B7068FC7DCE6A28F4813EF67A9C65572FEF5A5CD264F4": "v645",
@@ -234,6 +252,10 @@ class GameSession:
         self._feature_cache_key = None
         self._feature_cache = {}
         self.active_runtime = self.runtime
+        # Set below once the active native bridge is inspected. The batch path
+        # is an optional acceleration; older calibrated bridges keep using the
+        # single-request protocol.
+        self.batch_survey_available = False
         self._survey_lock = threading.Lock()
         self.last_survey_timing = {}
         self._discovery_lock = threading.Lock()
@@ -542,6 +564,10 @@ class GameSession:
                                if _is_runtime_module(name)), None)
                 if loaded is not None and _digest(loaded) != _digest(source_dll):
                     raise RuntimeError("游戏中已加载旧版勘测组件，请重启游戏后再试")
+                self.batch_survey_available = (
+                    b"survey-native-bridge.batch-v1" in
+                    (loaded.read_bytes() if loaded is not None else binary)
+                )
                 generation_marker = dispatcher / "nms170671_planet_positions.enable"
                 if generation_enabled:
                     generation_marker.write_text("read-only-survey\n", encoding="ascii")
@@ -677,6 +703,9 @@ class GameSession:
             raise TimeoutError("游戏组件加载后未能及时进入可用状态")
         self.pid = pid
         self.active_runtime = package
+        self.batch_survey_available = (
+            b"survey-native-bridge.batch-v1" in binary
+        )
         return pid
 
     @staticmethod
@@ -1015,6 +1044,57 @@ class GameSession:
             if not partial and item.get("grass_alt_palette_available") is not True:
                 raise RuntimeError(f"运行时 ABI 校验失败：天体 {index} 缺少 GrassAlt 原生写入")
 
+    def _finish_survey_result(
+        self, portal: str, result: dict[str, Any],
+        execution_plan: dict[str, Any] | None,
+        diagnostic_capture: bool = False,
+        appearance_preview_diagnostic: bool = False,
+        object_preview_diagnostic: bool = False,
+    ) -> dict[str, Any]:
+        if result.get("error"):
+            if result.get("error") == "INVALID_REQUEST":
+                raise RuntimeError("游戏拒绝了无效的勘测请求")
+            raise RuntimeError(f"游戏未能生成坐标 {portal} 的完整信息")
+        if result.get("portal") != portal:
+            raise RuntimeError("游戏返回的坐标与请求不一致")
+        if int(result.get("schema_version", 0)) < 3:
+            raise RuntimeError("游戏返回的数据结构版本过旧")
+        positions = result.get("positions")
+        if not isinstance(positions, list) or not positions:
+            raise RuntimeError("游戏没有返回有效星球信息")
+        self._validate_generation_batches(result, positions)
+        if execution_plan is not None:
+            if result.get("execution_plan_sha256") != execution_plan.get("sha256"):
+                raise RuntimeError("游戏返回的分阶段计划与当前筛选计划不一致")
+        for item in positions:
+            if item.get("runtime_stage") == "SCORE_REJECTED":
+                if (not execution_plan or not execution_plan.get("survey_bounds_v1")
+                        or item.get("full_detail_generated") is not False):
+                    raise RuntimeError("游戏返回的评分早退状态无效")
+                continue
+            if item.get("runtime_stage") == "CATEGORY_REJECTED":
+                if item.get("full_detail_generated") is not False:
+                    raise RuntimeError("游戏返回的类别早退状态无效")
+                continue
+            record = item.get("record_hex", "")
+            array_20 = item.get("array_20_hex", "")
+            array_10 = item.get("array_10_hex", "")
+            if not isinstance(record, str) or len(record) != 0x170 * 2:
+                raise RuntimeError("游戏返回的星球固定数据不完整")
+            if record[0x100 * 2:0x120 * 2] != "0" * (0x20 * 2):
+                raise RuntimeError("游戏返回的星球固定数据仍含临时引用")
+            if (not isinstance(array_20, str) or
+                    len(array_20) != int(item.get("array_20_count", -1)) * 0x20 * 2):
+                raise RuntimeError("游戏返回的第一组星球数据不完整")
+            if (not isinstance(array_10, str) or
+                    len(array_10) != int(item.get("array_10_count", -1)) * 0x10 * 2):
+                raise RuntimeError("游戏返回的第二组星球数据不完整")
+        gates = () if (
+            appearance_preview_diagnostic or object_preview_diagnostic or
+            diagnostic_capture
+        ) else ((execution_plan or {}).get("pre_score_gates", ()))
+        return enrich_runtime_result(result, early_gates=gates)
+
     def survey_system(self, system_portal: str, galaxy_index: int, timeout: float = 10.0,
                       cancel: threading.Event | None = None,
                       diagnostic_capture: bool = False,
@@ -1034,6 +1114,111 @@ class GameSession:
             except (RuntimeError, TimeoutError) as error:
                 self.disable_failed_feature("full_preview" if include_appearance else "survey", error)
                 raise
+
+    def survey_systems(
+        self, system_portals: list[str], galaxy_index: int,
+        timeout: float | None = None,
+        cancel: threading.Event | None = None,
+        execution_plan: dict[str, Any] | None = None,
+    ) -> list[dict[str, Any]]:
+        try:
+            return self._survey_systems_locked(
+                system_portals, galaxy_index, timeout, cancel, execution_plan,
+            )
+        except (RuntimeError, TimeoutError) as error:
+            self.disable_failed_feature("survey", error)
+            raise
+
+    def _survey_systems_locked(
+        self, system_portals: list[str], galaxy_index: int,
+        timeout: float | None = None,
+        cancel: threading.Event | None = None,
+        execution_plan: dict[str, Any] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Query several systems in one native game-thread batch.
+
+        The native runtime processes items serially on the game-state thread
+        with a per-frame work budget. Results stay in request order, and every
+        response still passes the same ABI and plan validation as a single
+        query. Callers must fall back to :meth:`survey_system` when
+        ``batch_survey_available`` is false.
+        """
+        systems = list(system_portals)
+        if not systems:
+            return []
+        if not self.batch_survey_available:
+            raise NotImplementedError("当前游戏组件不支持批量勘测协议")
+        self.require_feature("survey")
+        normalized: list[str] = []
+        for system_portal in systems:
+            portal = "1" + str(system_portal).upper()[1:]
+            if not PORTAL_RE.fullmatch(portal):
+                raise ValueError("无效的传送门地址")
+            normalized.append(portal)
+        if execution_plan is not None:
+            if execution_plan.get("schema") != "stellarry-gnat-runtime-stage-plan-v1":
+                raise ValueError("运行时分阶段计划格式无效")
+        with self._survey_lock:
+            self._current_pid()
+            request = self.active_runtime / "generate_planet_positions_batch_request.json"
+            response = self.active_runtime / "generate_planet_positions_batch_response.json"
+            request.unlink(missing_ok=True)
+            response.unlink(missing_ok=True)
+            batch_id = uuid.uuid4().hex
+            payload: dict[str, Any] = {
+                "schema_version": 1, "batch_id": batch_id,
+                "galaxy_index": int(galaxy_index), "portals": normalized,
+                "diagnostic_capture": False,
+                "appearance_preview_diagnostic": False,
+                "object_preview_diagnostic": False,
+            }
+            if execution_plan is not None:
+                payload["execution_plan"] = execution_plan
+            encoded = (
+                _fast_json.dumps(payload) if _fast_json is not None
+                else json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            )
+            temporary = request.with_suffix(".json.tmp")
+            temporary.write_bytes(encoded)
+            temporary.replace(request)
+            if timeout is None:
+                timeout = max(10.0, 2.0 + 0.35 * len(systems))
+            sent = time.perf_counter()
+            deadline = time.monotonic() + float(timeout)
+            while time.monotonic() < deadline:
+                if cancel is not None and cancel.is_set():
+                    # The native side may already own the batch. Leave the
+                    # request for release_survey_dispatch to clear safely.
+                    raise InterruptedError("勘测已停止")
+                if not request.exists() and response.is_file():
+                    received = time.perf_counter()
+                    result = _read_json(response)
+                    response.unlink(missing_ok=True)
+                    if result.get("error") == "INVALID_REQUEST":
+                        raise RuntimeError("游戏拒绝了无效的勘测请求")
+                    if result.get("batch") is not True or result.get("batch_id") != batch_id:
+                        raise RuntimeError("游戏返回的批量勘测结果与请求不一致")
+                    items = result.get("responses")
+                    if not isinstance(items, list) or len(items) != len(normalized):
+                        raise RuntimeError("游戏返回的批量勘测结果数量不完整")
+                    enriched = [
+                        self._finish_survey_result(
+                            portal, item, execution_plan,
+                            diagnostic_capture=False,
+                            appearance_preview_diagnostic=False,
+                            object_preview_diagnostic=False,
+                        )
+                        for portal, item in zip(normalized, items)
+                    ]
+                    self.last_survey_timing = {
+                        "wait": received - sent,
+                        "decode": time.perf_counter() - received,
+                    }
+                    return enriched
+                elapsed = time.perf_counter() - sent
+                time.sleep(0.0005 if elapsed < 0.2 else 0.005)
+            request.unlink(missing_ok=True)
+            raise TimeoutError("游戏没有及时返回结果")
 
     def request_system_upload_status(self, system_portal: str, galaxy_index: int) -> dict[str, Any]:
         return self._request_upload_status("0" + str(system_portal).upper()[1:], galaxy_index)
@@ -1073,7 +1258,7 @@ class GameSession:
         with self._discovery_lock:
             if response.is_file():
                 try:
-                    value = verified_result(json.loads(response.read_text(encoding="utf-8")))
+                    value = verified_result(_read_json(response))
                     if value.get("system_portal") == portal and value.get("galaxy_index") == galaxy_index:
                         self._discovery_cache[key] = value
                 except (OSError, ValueError):
@@ -1094,13 +1279,13 @@ class GameSession:
                 temporary.write_text(json.dumps(payload), encoding="utf-8")
                 temporary.replace(request)
             else:
-                request_id = str(json.loads(request.read_text(encoding="utf-8")).get("request_id", ""))
+                request_id = str(_read_json(request).get("request_id", ""))
         deadline = time.monotonic() + timeout
         while timeout > 0 and time.monotonic() < deadline:
             with self._discovery_lock:
                 if response.is_file():
                     try:
-                        incoming = verified_result(json.loads(response.read_text(encoding="utf-8")))
+                        incoming = verified_result(_read_json(response))
                         if incoming.get("system_portal") == portal and incoming.get("galaxy_index") == galaxy_index:
                             self._discovery_cache[key] = incoming
                     except (OSError, ValueError):
@@ -1120,7 +1305,7 @@ class GameSession:
         with self._discovery_lock:
             for path in list(responses.glob("*.json")):
                 try:
-                    value = verified_result(json.loads(path.read_text(encoding="utf-8")))
+                    value = verified_result(_read_json(path))
                     portal, galaxy = str(value.get("system_portal", "")), int(value.get("galaxy_index", -1))
                     if not PORTAL_RE.fullmatch(portal) or not 0 <= galaxy <= 255:
                         continue
@@ -1175,7 +1360,7 @@ class GameSession:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if not request.exists() and response.is_file():
-                result = json.loads(response.read_text(encoding="utf-8"))
+                result = _read_json(response)
                 response.unlink(missing_ok=True)
                 if result.get("source") != "LIVE_NATIVE_RUNTIME":
                     raise RuntimeError("游戏地表响应缺少原生运行时身份")
@@ -1222,46 +1407,19 @@ class GameSession:
                 raise InterruptedError("勘测已停止")
             if not request.exists() and response.is_file():
                 received = time.perf_counter()
-                result = json.loads(response.read_text(encoding="utf-8"))
+                result = _read_json(response)
                 response.unlink(missing_ok=True)
-                if result.get("error"):
-                    if result.get("error") == "INVALID_REQUEST":
-                        raise RuntimeError("游戏拒绝了无效的勘测请求")
-                    raise RuntimeError(f"游戏未能生成坐标 {portal} 的完整信息")
-                if result.get("portal") != portal:
-                    raise RuntimeError("游戏返回的坐标与请求不一致")
-                if int(result.get("schema_version", 0)) < 3:
-                    raise RuntimeError("游戏返回的数据结构版本过旧")
-                positions = result.get("positions")
-                if not isinstance(positions, list) or not positions:
-                    raise RuntimeError("游戏没有返回有效星球信息")
-                self._validate_generation_batches(result, positions)
-                if execution_plan is not None:
-                    if result.get("execution_plan_sha256") != execution_plan.get("sha256"):
-                        raise RuntimeError("游戏返回的分阶段计划与当前筛选计划不一致")
-                for item in positions:
-                    if item.get("runtime_stage") == "CATEGORY_REJECTED":
-                        if item.get("full_detail_generated") is not False:
-                            raise RuntimeError("游戏返回的类别早退状态无效")
-                        continue
-                    record = item.get("record_hex", "")
-                    array_20 = item.get("array_20_hex", "")
-                    array_10 = item.get("array_10_hex", "")
-                    if not isinstance(record, str) or len(record) != 0x170 * 2:
-                        raise RuntimeError("游戏返回的星球固定数据不完整")
-                    if record[0x100 * 2:0x120 * 2] != "0" * (0x20 * 2):
-                        raise RuntimeError("游戏返回的星球固定数据仍含临时引用")
-                    if (not isinstance(array_20, str) or
-                            len(array_20) != int(item.get("array_20_count", -1)) * 0x20 * 2):
-                        raise RuntimeError("游戏返回的第一组星球数据不完整")
-                    if (not isinstance(array_10, str) or
-                            len(array_10) != int(item.get("array_10_count", -1)) * 0x10 * 2):
-                        raise RuntimeError("游戏返回的第二组星球数据不完整")
-                enriched = enrich_runtime_result(result)
+                enriched = self._finish_survey_result(
+                    portal, result, execution_plan,
+                    diagnostic_capture=diagnostic_capture,
+                    appearance_preview_diagnostic=appearance_preview_diagnostic,
+                    object_preview_diagnostic=object_preview_diagnostic,
+                )
                 self.last_survey_timing = {"wait": received - sent, "decode": time.perf_counter() - received}
                 return enriched
             # Short waits for normal batches, back off for slow or stalled requests.
-            time.sleep(0.003 if time.perf_counter() - sent < 0.35 else 0.01)
+            elapsed = time.perf_counter() - sent
+            time.sleep(0.0005 if elapsed < 0.2 else (0.002 if elapsed < 0.35 else 0.01))
         request.unlink(missing_ok=True)
         raise TimeoutError("游戏没有及时返回结果")
 
@@ -1285,7 +1443,7 @@ class GameSession:
         while time.monotonic() < deadline:
             if response.is_file():
                 try:
-                    value = json.loads(response.read_text(encoding="utf-8"))
+                    value = _read_json(response)
                 except (PermissionError, json.JSONDecodeError):
                     # The game may still hold the response while finishing its write.
                     time.sleep(0.01)
@@ -1327,7 +1485,7 @@ class GameSession:
                 request_consumed = True
             if response.exists():
                 try:
-                    confirmation = json.loads(response.read_text(encoding="utf-8"))
+                    confirmation = _read_json(response)
                 finally:
                     response.unlink(missing_ok=True)
                 if (confirmation.get("submitted") is True and

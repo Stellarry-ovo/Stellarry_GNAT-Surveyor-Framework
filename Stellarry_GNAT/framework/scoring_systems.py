@@ -50,7 +50,7 @@ def runtime_fields(fields):
     return sorted(required)
 
 
-def project_fields(item):
+def project_fields(item, *, catalogue_ready=False):
     from ..framework.runtime_scoring import _colour_family, _underwater_decoration
     from ..data.native_catalogue import project_runtime_catalogue_fields
     from .template_registry import _canonical_value
@@ -69,15 +69,17 @@ def project_fields(item):
     decoration = str(_underwater_decoration(item) or item.get("underwater_decoration_display") or "").upper().removeprefix("UNDERWATER")
     if item.get("underwater_decoration_index") is None and decoration in names:
         item["underwater_decoration_index"] = names.index(decoration)
-    project_runtime_catalogue_fields(item)
+    if not catalogue_ready:
+        project_runtime_catalogue_fields(item)
     if item.get("grass_primary_colour_family") is None and isinstance(item.get("grass_colour_family"), str):
         item["grass_primary_colour_family"] = _canonical_value(
             "grass_primary_colour_family", item["grass_colour_family"]
         )
 
 
-def score_system(data, item, bands, requested=None):
-    project_fields(item)
+def score_system(data, item, bands, requested=None, *, projected=False):
+    if not projected:
+        project_fields(item)
     conditions = Conditions(item)
     system = select_system(data, conditions, requested)
     details, missing = [], set()

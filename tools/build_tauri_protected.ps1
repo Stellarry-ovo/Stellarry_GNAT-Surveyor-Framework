@@ -106,12 +106,12 @@ New-Item -ItemType Directory -Force -Path $frameworkFilters,$frameworkScoring | 
 Get-ChildItem -LiteralPath (Join-Path $root 'framework\game_runtime\filters') -File |
     Copy-Item -Destination $frameworkFilters -Force
 Copy-Item -LiteralPath (Join-Path $root 'framework\game_runtime\scoring\V2.0.json') -Destination $frameworkScoring -Force
-$releaseDocuments = @('README.md','详细使用说明.txt','评分版本与筛选器模板制作教程.txt','JSON评分版本与筛选器制作教程.txt','类地乐土评分标准2.0 (@狐狸与九月心).png','更新通知Q群341814940.txt')
+$releaseDocuments = @('README.md','详细使用说明.txt','评分版本与筛选器模板制作教程.txt','JSON评分版本与筛选器制作教程.txt','类地乐土评分标准2.0 (@狐狸与九月心).png','更新通知Q群341814940.txt','LICENSE','USE_NOICE.md')
 $outputDocs = New-Item -ItemType Directory -Force -Path (Join-Path $output 'docs')
 foreach ($guide in $releaseDocuments) {
     Copy-Item -LiteralPath (Join-Path (Join-Path $root 'docs') $guide) -Destination $outputDocs.FullName -Force
 }
-$archive = Join-Path $output 'Stellarry_GNAT星球勘测器v8.4.1-Framework.zip'
+$archive = Join-Path $output 'Stellarry_GNAT星球勘测器v8.4.2-Framework.zip'
 $packageRoot = Join-Path $compiled 'package-layout'
 New-Item -ItemType Directory -Force -Path $packageRoot | Out-Null
 Copy-Item -LiteralPath $publicExe -Destination (Join-Path $packageRoot 'Stellarry_GNAT.exe') -Force

@@ -132,6 +132,15 @@ class State:
             execution_plan=lambda: self.intersection_plan.runtime_request(
                 self.settings["categories"]
             ),
+            task_snapshot=lambda: {
+                "scoring_profile": self.settings["scoring_profile"],
+                "search_filter": self.settings["search_filter"],
+                "minimum_score": int(self.settings["minimum_score"]),
+                "grade_scheme": [dict(item) for item in self.settings["grade_scheme"]],
+                "categories": list(self.settings["categories"]),
+                "galaxy": int(self.settings["galaxy"]),
+                "intersection_plan_sha256": self.intersection_plan.sha256,
+            },
         )
 
     def _refresh_intersection_plan(self) -> None:
@@ -139,6 +148,7 @@ class State:
             self.framework.get("scoring", self.settings["scoring_profile"]),
             self.framework.get("filter", self.settings["search_filter"]),
             self.settings["grade_scheme"],
+            self.settings["minimum_score"],
         )
 
     def evaluate_runtime_planet(self, item: dict[str, Any]) -> dict[str, Any] | None:
@@ -148,11 +158,14 @@ class State:
         return self._after_score(item, int(item["score"]) >= int(self.settings["minimum_score"]))
 
     def _eligible(self, item):
+        if item.get("runtime_stage") in ("CATEGORY_REJECTED", "SCORE_REJECTED", "FILTER_REJECTED"):
+            return False
         if int(item.get("biome", -1)) != 0:
             return False
         if item.get("category") not in self.settings["categories"]:
             return False
-        project_fields(item)
+        if item.get("runtime_stage") != "FULL_DETAIL":
+            project_fields(item)
         return self.intersection_plan.accepts_before_score(item)
 
     def evaluate_runtime_batch(self, candidates, scorer):
@@ -184,7 +197,8 @@ class State:
         if profile.data.get("scoring_systems") or any(
             not field.startswith("flags.") and field != "category" for field in profile.data["required_fields"]
         ):
-            return score_system(profile.data, item, self.settings["grade_scheme"], requested)
+            return score_system(profile.data, item, self.settings["grade_scheme"], requested,
+                                projected=item.get("runtime_stage") == "FULL_DETAIL")
         if "score_flags" not in item and self.framework.required_score_flag_mask(profile.id):
             raise RuntimeError("当前游戏运行时未返回所选评分版本需要的评分字段")
         required = self.framework.required_score_flag_mask(
@@ -199,7 +213,8 @@ class State:
             ]
             detail = "、".join(unknowns) if unknowns else f"0x{missing:X}"
             raise RuntimeError(f"当前游戏运行时尚未验证评分项：{detail}")
-        return score_system(profile.data, item, self.settings["grade_scheme"], requested)
+        return score_system(profile.data, item, self.settings["grade_scheme"], requested,
+                            projected=item.get("runtime_stage") == "FULL_DETAIL")
 
     def _load_settings(self) -> dict[str, Any]:
         defaults = {
@@ -321,7 +336,8 @@ class State:
         if not selected_filter.supports_scoring_profile(scoring_profile):
             raise ValueError("筛选器与当前评分版本不匹配")
         self.framework._validate_grades(grade_scheme)
-        plan = compile_intersection_plan(self.framework.get("scoring", scoring_profile), selected_filter, grade_scheme)
+        plan = compile_intersection_plan(self.framework.get("scoring", scoring_profile), selected_filter,
+                                         grade_scheme, minimum_score)
         if secondary_enabled:
             lower_grade_predicates(item.rule, grade_scheme)
         if not isinstance(categories, list) or not categories or any(item not in CATEGORIES for item in categories):
@@ -374,12 +390,6 @@ class State:
         if not 1 <= galaxy <= 256:
             raise ValueError("周目必须在 1–256 之间")
         system_portal = "1" + portal[1:]
-        try:
-            upload = self.session.request_system_upload_status(
-                "0" + portal[1:], galaxy - 1,
-            )
-        except Exception:
-            upload = {"status": "PENDING_OR_UNAVAILABLE", "query_state": "UNAVAILABLE"}
         # A preview requests every available field for the system, unlike a
         # selective survey batch. Do not apply the short survey deadline to it.
         generated = self.session.survey_system(
@@ -390,17 +400,19 @@ class State:
         if item is None:
             raise RuntimeError("该坐标的星球序号不存在")
         item = dict(item)
-        try:
-            planet_upload = self.session.request_planet_upload_status(
-                f"{requested_slot + 1:X}{portal[1:]}", galaxy - 1, item, timeout=3.0,
-            )
-        except Exception:
-            planet_upload = {}
-        item.update(planet_upload_fields(planet_upload, f"{requested_slot + 1:X}{portal[1:]}", galaxy - 1))
+        # Upload status is deliberately not part of coordinate preview. It is
+        # an explicit, user-triggered operation from the detail panel so a
+        # preview cannot add discovery IPC calls to the generation path.
         item.update({
-            "system_upload_status": upload.get("status", "PENDING_OR_UNAVAILABLE"),
-            "system_upload_query_state": upload.get("query_state", "PENDING"),
-            "system_upload_checked_at_ns": upload.get("checked_at_ns"),
+            "planet_upload_status": "PENDING_OR_UNAVAILABLE",
+            "planet_upload_query_state": "NOT_QUERIED",
+            "planet_upload_checked_at_ns": None,
+            "planet_upload_evidence": None,
+        })
+        item.update({
+            "system_upload_status": "PENDING_OR_UNAVAILABLE",
+            "system_upload_query_state": "NOT_QUERIED",
+            "system_upload_checked_at_ns": None,
         })
         if int(item.get("biome", -1)) == 0 and ("score_flags" in item or requested is not None):
             item = self.score_runtime_planet(item, requested) if requested is not None else self.score_runtime_planet(item)
@@ -426,7 +438,7 @@ class State:
             "awaiting_surface_capture": awaiting_surface,
         }
 
-    def calibrate_upload_status(self, value: dict[str, Any]) -> dict[str, Any]:
+    def query_upload_status(self, value: dict[str, Any]) -> dict[str, Any]:
         self.session.require_feature("upload_status")
         portal = str(value.get("portal", "")).strip().upper()
         galaxy = int(value.get("galaxy", 0))
@@ -453,6 +465,10 @@ class State:
         )
         self.database.update_planet_upload_status(result)
         return {"fields": planet_upload_fields(result, portal, galaxy - 1)}
+
+    def calibrate_upload_status(self, value: dict[str, Any]) -> dict[str, Any]:
+        """Keep compatibility with clients using the earlier route name."""
+        return self.query_upload_status(value)
 
     def present_result(self, stored: dict[str, Any]) -> dict[str, Any]:
         """Build the current UI contract from stored facts without game calls."""
@@ -1078,8 +1094,8 @@ class Handler(SimpleHTTPRequestHandler):
                     self.state.scanner.require_released()
                     preview = self.state.preview_coordinate(payload)
                 return self._json(preview)
-            if self.path == "/api/upload-status/calibrate":
-                return self._json(self.state.calibrate_upload_status(payload))
+            if self.path in {"/api/upload-status/query", "/api/upload-status/calibrate"}:
+                return self._json(self.state.query_upload_status(payload))
             if self.path == "/api/runtime/calibrate":
                 return self._json(self.state.calibrate_game_version(
                     payload.get("game_process_pid")

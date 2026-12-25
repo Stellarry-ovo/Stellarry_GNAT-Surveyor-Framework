@@ -1,6 +1,6 @@
 [package]
 name = "stellarry-surveyor-desktop"
-version = "8.4.1"
+version = "8.4.2"
 edition = "2021"
 authors = ["星空"]
 description = "Stellarry_GNAT 星球勘测器桌面界面"

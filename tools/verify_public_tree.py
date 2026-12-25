@@ -9,6 +9,13 @@ EXCLUDED = {
     ".git", ".build", ".analysis", "release", "outputs", "research",
     "user_data", "__pycache__", "native_runtime", "target",
 }
+# Local runtime state and user-imported templates live beside the source tree
+# when the app is launched from inside the project. They are never staged by
+# either release packager.
+GENERATED_RUNTIME_DIRS = (
+    Path("framework") / "game_runtime",
+    Path("framework") / "imported",
+)
 # Construct private implementation names without embedding them in the public tree.
 DENIED = [bytes(values).decode("ascii").casefold() for values in (
     (99, 117, 100, 97),
@@ -52,6 +59,8 @@ def main() -> int:
             failures.append(f"{dll.relative_to(ROOT)}: native restore action is missing")
     for path in ROOT.rglob("*"):
         if not path.is_file() or any(part in EXCLUDED for part in path.parts):
+            continue
+        if any(path.is_relative_to(ROOT / prefix) for prefix in GENERATED_RUNTIME_DIRS):
             continue
         relative = str(path.relative_to(ROOT)).casefold()
         if path.name == "Cargo.lock" or "desktop-licenses" in path.parts:

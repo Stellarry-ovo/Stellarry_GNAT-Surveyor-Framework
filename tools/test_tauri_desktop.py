@@ -282,7 +282,7 @@ def main() -> None:
         check["reduced_motion"] = page.evaluate("document.documentElement.style.getPropertyValue('--motion-time')==='0'")
         page.call("Emulation.setEmulatedMedia", {"features": []})
         check["unrelated_scroll_no_table_render"] = page.evaluate("(async()=>{const original=renderRows;let count=0;renderRows=()=>count++;try{document.querySelector('.sidebar').dispatchEvent(new Event('scroll'));document.querySelector('.detail-content').dispatchEvent(new Event('scroll'));await new Promise(r=>requestAnimationFrame(r));return count===0}finally{renderRows=original}})()", await_promise=True)
-        check["version"] = page.evaluate("api('/api/meta').then(x=>x.version==='v8.4.1-Framework')", await_promise=True)
+        check["version"] = page.evaluate("api('/api/meta').then(x=>x.version==='v8.4.2-Framework')", await_promise=True)
         page.evaluate("setTheme('transparent');document.querySelector('#transparentThemeEditButton').click()")
         report["transparent_blur_choice"] = page.evaluate("""(async()=>{
             const buttons=[...document.querySelectorAll('#backgroundBlur [data-background-blur]')];

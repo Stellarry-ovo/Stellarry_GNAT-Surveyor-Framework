@@ -37,3 +37,33 @@ Thumbs.db
 Desktop.ini
 *.user
 *.suo
+
+# Local assistant and collaboration metadata
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+COPILOT.md
+INSTRUCTIONS.md
+SKILL.md
+.cursorrules
+.clinerules
+.windsurfrules
+.codex/
+.claude/
+.cursor/
+.gemini/
+.vscode/
+.idea/
+prompts/
+prompt/
+handoff/
+.handoff/
+提示词/
+
+# Internal research notes and temporary developer scripts
+docs/当前版本*审计*.md
+tools/_tmp*
+*.bak
+*.orig
+*.rej
+*.swp

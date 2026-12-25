@@ -99,12 +99,12 @@ def test_entry_resolution_table_is_included_in_distribution_packages():
     assert "entry_resolution.txt" in runtime_files
     assert '"entry_resolution.txt"' in source_packager
     assert (
-        "Stellarry_GNAT星球勘测器v8.4.1-Framework.zip"
+        "Stellarry_GNAT星球勘测器v8.4.2-Framework.zip"
         in protected_builder
     )
     assert "capstone/lib/capstone.dll" in protected_builder
     assert (
-        "Stellarry_GNAT星球勘测器v8.4.1-Framework_Source.zip"
+        "Stellarry_GNAT星球勘测器v8.4.2-Framework_Source.zip"
         in source_packager
     )
 

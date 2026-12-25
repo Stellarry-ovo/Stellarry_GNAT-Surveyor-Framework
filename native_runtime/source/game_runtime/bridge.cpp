@@ -126,6 +126,10 @@ constexpr wchar_t kRestoreReloadResponseFile[] = L"reload_restore_response.json"
 constexpr wchar_t kPlanetPositionsMarker[] = L"nms170671_planet_positions.enable";
 constexpr wchar_t kPlanetPositionsRequestFile[] = L"generate_planet_positions_request.json";
 constexpr wchar_t kPlanetPositionsResponseFile[] = L"generate_planet_positions_response.json";
+constexpr wchar_t kPlanetPositionsBatchRequestFile[] =
+    L"generate_planet_positions_batch_request.json";
+constexpr wchar_t kPlanetPositionsBatchResponseFile[] =
+    L"generate_planet_positions_batch_response.json";
 constexpr wchar_t kSurveyReleaseRequestFile[] = L"survey_release_request.json";
 constexpr wchar_t kSurveyReleaseResponseFile[] = L"survey_release_response.json";
 constexpr wchar_t kSurfaceResolveMarker[] = L"nms170671_surface_resolve.enable";
@@ -663,6 +667,17 @@ std::string format_address(std::uintptr_t address) {
     return stream.str();
 }
 
+double monotonic_milliseconds() {
+    LARGE_INTEGER counter = {};
+    LARGE_INTEGER frequency = {};
+    QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&counter);
+    return frequency.QuadPart == 0
+        ? 0.0
+        : 1000.0 * static_cast<double>(counter.QuadPart) /
+              static_cast<double>(frequency.QuadPart);
+}
+
 std::string dump_bytes(std::uintptr_t address, std::size_t count) {
     MEMORY_BASIC_INFORMATION info = {};
     if (VirtualQuery(reinterpret_cast<const void*>(address), &info, sizeof(info)) == 0 ||
@@ -839,6 +854,49 @@ bool parse_json_string(const std::string& json, const char* key, std::string& va
     }
     value = json.substr(start_quote + 1, end_quote - start_quote - 1);
     return true;
+}
+
+bool parse_json_string_array(
+    const std::string& json, const char* key, std::vector<std::string>& values) {
+    const std::string needle = std::string("\"") + key + "\"";
+    const std::size_t key_pos = json.find(needle);
+    const std::size_t colon = key_pos == std::string::npos
+        ? std::string::npos : json.find(':', key_pos + needle.size());
+    const std::size_t open = colon == std::string::npos
+        ? std::string::npos : json.find('[', colon + 1);
+    const std::size_t close = open == std::string::npos
+        ? std::string::npos : json.find(']', open + 1);
+    if (open == std::string::npos || close == std::string::npos) {
+        return false;
+    }
+    values.clear();
+    std::size_t cursor = open + 1;
+    while (cursor < close) {
+        while (cursor < close && (json[cursor] == ' ' || json[cursor] == '\t' ||
+               json[cursor] == '\r' || json[cursor] == '\n' || json[cursor] == ',')) {
+            ++cursor;
+        }
+        if (cursor >= close) break;
+        if (json[cursor] != '"') {
+            values.clear();
+            return false;
+        }
+        const std::size_t start = ++cursor;
+        while (cursor < close && json[cursor] != '"') {
+            if (json[cursor] == '\\') {
+                values.clear();
+                return false;
+            }
+            ++cursor;
+        }
+        if (cursor >= close) {
+            values.clear();
+            return false;
+        }
+        values.push_back(json.substr(start, cursor - start));
+        ++cursor;
+    }
+    return !values.empty();
 }
 
 bool parse_json_integer(const std::string& json, const char* key, std::int32_t& value) {
@@ -1311,7 +1369,11 @@ struct CapturedCreatureRole {
     std::int32_t creature_type = 0;
 };
 
+#include "survey_bounds.hpp"
+#include "survey_dispatch.hpp"
+
 struct CapturedPlanetSemantic {
+    bool score_rejected = false;
     bool available = false;
     std::int32_t biome = 0;
     std::int32_t biome_subtype = 0;
@@ -1431,6 +1493,16 @@ struct CachedPlanetDescriptors {
     std::vector<CapturedDescriptorCall> calls;
 };
 
+struct SurveyPlanOptions {
+    bool diagnostic_capture = false;
+    bool appearance_preview_diagnostic = false;
+    bool object_preview_diagnostic = false;
+    bool category_gate_enabled = false;
+    bool category_subtypes[32] = {};
+    std::string execution_plan_sha256;
+    SurveyBounds survey_bounds;
+};
+
 struct GeneratedPlanetPositions {
     std::string portal;
     std::int32_t galaxy = 0;
@@ -1478,6 +1550,7 @@ struct GeneratedPlanetPositions {
     bool category_gate_enabled = false;
     bool category_subtypes[32] = {};
     std::string execution_plan_sha256;
+    SurveyBounds survey_bounds;
     bool category_rejected[kPlanetPositionCapacity] = {};
     std::int32_t category_stage_biomes[kPlanetPositionCapacity] = {};
     std::int32_t category_stage_subtypes[kPlanetPositionCapacity] = {};
@@ -1487,6 +1560,18 @@ struct GeneratedPlanetPositions {
     std::uint64_t post_game_ms = 0;
     std::vector<std::uint8_t> diagnostic_solar_system_data;
 };
+
+struct PlanetBatchState {
+    bool active = false;
+    std::string batch_id;
+    std::int32_t galaxy = 0;
+    std::vector<std::string> portals;
+    std::size_t next = 0;
+    std::vector<std::string> responses;
+    SurveyPlanOptions plan;
+};
+
+PlanetBatchState g_planet_batch;
 
 // This request-local sink suppresses world/model loading only for the owned
 // object-group diagnostic invocation. Natural game calls retain their route.
@@ -1598,13 +1683,21 @@ bool copy_semantic_value(const std::uint8_t* base, std::size_t offset, Value& ou
     return true;
 }
 
-void copy_bounded_runtime_string(const std::uint8_t* source, char (&output)[17]) {
-    std::memset(output, 0, sizeof(output));
-    if (!readable_range(reinterpret_cast<std::uintptr_t>(source), 16)) {
-        return;
-    }
-    std::memcpy(output, source, 16);
-    output[16] = '\0';
+// Use only when the caller has already validated the complete fixed-size
+// planet-data record. Avoid repeating VirtualQuery for every scalar copied
+// from that same contiguous block.
+template <typename Value>
+void copy_validated_semantic_value(
+    const std::uint8_t* base, std::size_t offset, Value& output) {
+    std::memcpy(&output, base + offset, sizeof(Value));
+}
+
+// Use only inside an already validated contiguous record. Indirect strings
+// still require their own range check.
+template <std::size_t Size>
+void copy_record_text(const std::uint8_t* source, char (&output)[Size]) {
+    std::memcpy(output, source, Size - 1);
+    output[Size - 1] = '\0';
 }
 
 template <std::size_t Size>
@@ -1691,15 +1784,21 @@ bool copy_runtime_ascii_c_string(
     return false;
 }
 
-bool copy_runtime_filename(const std::uint8_t* element, std::string& output) {
+bool copy_runtime_filename(const std::uint8_t* element, std::string& output,
+                           bool checked_record = false) {
     // Current GcFilename entries are pointer/length records.  Some call paths
     // add one owner-pointer level, so accept both layouts while retaining only
     // a bounded copy of the filename and never exposing a game pointer.
     std::uintptr_t candidate = 0;
     std::uint32_t length = 0;
-    if (copy_semantic_value(element, 0, candidate) &&
-        copy_semantic_value(element, 8, length) &&
-        copy_runtime_filename_payload(candidate, length, output)) {
+    if (checked_record) {
+        std::memcpy(&candidate, element, sizeof(candidate));
+        std::memcpy(&length, element + 8, sizeof(length));
+    } else if (!copy_semantic_value(element, 0, candidate) ||
+               !copy_semantic_value(element, 8, length)) {
+        return false;
+    }
+    if (copy_runtime_filename_payload(candidate, length, output)) {
         return true;
     }
     if (candidate == 0 || !readable_range(candidate, 12)) {
@@ -1708,9 +1807,9 @@ bool copy_runtime_filename(const std::uint8_t* element, std::string& output) {
     std::uintptr_t nested_data = 0;
     std::uint32_t nested_length = 0;
     const auto* nested = reinterpret_cast<const std::uint8_t*>(candidate);
-    return copy_semantic_value(nested, 0, nested_data) &&
-        copy_semantic_value(nested, 8, nested_length) &&
-        copy_runtime_filename_payload(nested_data, nested_length, output);
+    std::memcpy(&nested_data, nested, sizeof(nested_data));
+    std::memcpy(&nested_length, nested + 8, sizeof(nested_length));
+    return copy_runtime_filename_payload(nested_data, nested_length, output);
 }
 
 void capture_external_object_names(
@@ -1719,21 +1818,21 @@ void capture_external_object_names(
     // GcExternalObjectListOptions vector is at +0x90.  Only bounded textual
     // identifiers are retained; runtime pointers never leave the game.
     const auto* header = planet_data + 0x3130;
-    if (readable_range(reinterpret_cast<std::uintptr_t>(header),
-                       sizeof(semantic.external_header))) {
-        std::memcpy(semantic.external_header, header,
-                    sizeof(semantic.external_header));
-    }
+    // capture_planet_semantic has already validated the complete contiguous
+    // planet-data record containing this header. Do not re-walk the same
+    // VirtualQuery regions once for the snapshot and again for each member.
+    std::memcpy(semantic.external_header, header,
+                sizeof(semantic.external_header));
     std::uint32_t count = 0;
     std::uint32_t capacity = 0;
     std::uintptr_t pointer = 0;
     // Current game containers store pointer/count/capacity.  This differs
     // from the compact generated-record arrays, which use
     // capacity/count/pointer.
-    if (!copy_semantic_value(header, 0, pointer) ||
-        !copy_semantic_value(header, 8, count) ||
-        !copy_semantic_value(header, 12, capacity) ||
-        count > capacity || pointer == 0) {
+    copy_validated_semantic_value(header, 0, pointer);
+    copy_validated_semantic_value(header, 8, count);
+    copy_validated_semantic_value(header, 12, capacity);
+    if (count > capacity || pointer == 0) {
         return;
     }
     constexpr std::size_t kExternalStride = 0x58;
@@ -1745,7 +1844,7 @@ void capture_external_object_names(
     for (std::uint32_t index = 0; index < bounded_count; ++index) {
         const auto* item = reinterpret_cast<const std::uint8_t*>(pointer) +
             static_cast<std::size_t>(index) * kExternalStride;
-        copy_bounded_runtime_string(
+        copy_record_text(
             item, semantic.external_names[semantic.external_name_count++]);
         CapturedExternalGroup group;
         group.name = semantic.external_names[semantic.external_name_count - 1];
@@ -1753,10 +1852,10 @@ void capture_external_object_names(
         std::uint32_t option_count = 0;
         std::uint32_t option_capacity = 0;
         std::uintptr_t option_pointer = 0;
-        if (!copy_semantic_value(item, 0x10, option_pointer) ||
-            !copy_semantic_value(item, 0x18, option_count) ||
-            !copy_semantic_value(item, 0x1C, option_capacity) ||
-            option_count > option_capacity || option_pointer == 0) {
+        std::memcpy(&option_pointer, item + 0x10, sizeof(option_pointer));
+        std::memcpy(&option_count, item + 0x18, sizeof(option_count));
+        std::memcpy(&option_capacity, item + 0x1C, sizeof(option_capacity));
+        if (option_count > option_capacity || option_pointer == 0) {
             semantic.external_groups.push_back(std::move(group));
             continue;
         }
@@ -1772,7 +1871,7 @@ void capture_external_object_names(
             std::string filename;
             const auto* element = reinterpret_cast<const std::uint8_t*>(option_pointer) +
                 option * 0x10;
-            if (copy_runtime_filename(element, filename)) {
+            if (copy_runtime_filename(element, filename, true)) {
                 group.options.push_back(filename);
                 semantic.external_options.push_back(std::move(filename));
             }
@@ -1802,9 +1901,9 @@ void capture_creature_roles(
         const auto* role = reinterpret_cast<const std::uint8_t*>(
             roles + index * kRoleStride);
         CapturedCreatureRole captured;
-        copy_fixed_runtime_string(role + 0x60, captured.temperament);
-        copy_fixed_runtime_string(role + 0x548, captured.require_tag);
-        copy_fixed_runtime_string(role + 0x5A0, captured.creature_id);
+        copy_record_text(role + 0x60, captured.temperament);
+        copy_record_text(role + 0x548, captured.require_tag);
+        copy_record_text(role + 0x5A0, captured.creature_id);
         // Preserve the target request's native species seed, not a live
         // instance or a seed from the planet on which the player is standing.
         std::memcpy(&captured.appearance_seed, role + 0x5B0,
@@ -1864,46 +1963,56 @@ void capture_planet_semantic(void* owner) {
     value.water_selection_weight = water.selection_weight;
     std::memcpy(value.water_selected_record, water.record,
                 sizeof(value.water_selected_record));
-    value.available =
-        copy_semantic_value(data, 0x31D8, value.biome) &&
-        copy_semantic_value(data, 0x31DC, value.biome_subtype) &&
-        copy_semantic_value(data, 0x31EC, value.terrain_setting_index) &&
-        copy_semantic_value(data, 0x31E0, value.planet_class) &&
-        copy_semantic_value(data, 0x31E8, value.star_type) &&
-        copy_semantic_value(data, 0x31F0, value.prime) &&
-        copy_semantic_value(data, 0x1D54, value.day_colour_index) &&
-        copy_semantic_value(data, 0x1D50, value.atmosphere_type) &&
-        copy_semantic_value(data, 0x1D58, value.dusk_colour_index) &&
-        copy_semantic_value(data, 0x1D5C, value.night_colour_index) &&
-        copy_semantic_value(data, 0x1D60, value.rainbow_type) &&
-        copy_semantic_value(data, 0x1D64, value.screen_filter_index) &&
-        copy_semantic_value(data, 0x1D68, value.storm_frequency) &&
-        copy_semantic_value(data, 0x1D6C, value.storm_screen_filter_index) &&
-        copy_semantic_value(data, 0x1D70, value.weather_intensity) &&
-        copy_semantic_value(data, 0x1D74, value.weather_type) &&
-        copy_semantic_value(data, 0x3098, value.sea_level) &&
-        copy_semantic_value(data, 0x31C4, value.high_water_active_frequency) &&
-        copy_semantic_value(data, 0x31D0, value.water_active_frequency) &&
-        copy_semantic_value(data, 0x31D4, value.force_continental_noise) &&
-        copy_semantic_value(data, 0x3438, value.water_colour_index) &&
-        copy_semantic_value(data, 0x343C, value.foam_emission) &&
-        copy_semantic_value(data, 0x3440, value.water_murkiness) &&
-        copy_semantic_value(data, 0x3444, value.water_emission) &&
-        copy_semantic_value(data, 0x30B8, value.has_sandworms) &&
-        copy_semantic_value(data, 0x3140, value.planet_seed) &&
-        copy_semantic_value(data, 0x3148, value.planet_seed_enabled) &&
-        copy_semantic_value(data, 0x3448, value.building_level) &&
-        copy_semantic_value(data, 0x344C, value.creature_life) &&
-        copy_semantic_value(data, 0x3454, value.inhabiting_race) &&
-        copy_semantic_value(data, 0x3458, value.life) &&
-        copy_semantic_value(data, 0x345C, value.planet_index) &&
-        copy_semantic_value(data, 0x3460, value.resource_level) &&
-        copy_semantic_value(data, 0x396C, value.weather_extreme) &&
-        copy_semantic_value(data, 0x396D, value.special_fauna) &&
-        copy_semantic_value(data, 0x39EE, value.has_scrap) &&
-        copy_semantic_value(data, 0x39EF, value.in_abandoned_system) &&
-        copy_semantic_value(data, 0x39F0, value.in_empty_system) &&
-        copy_semantic_value(data, 0x39F1, value.in_gas_giant_system);
+    value.available = true;
+    copy_validated_semantic_value(data, 0x31D8, value.biome);
+    copy_validated_semantic_value(data, 0x31DC, value.biome_subtype);
+    copy_validated_semantic_value(data, 0x31EC, value.terrain_setting_index);
+    copy_validated_semantic_value(data, 0x31E0, value.planet_class);
+    copy_validated_semantic_value(data, 0x31E8, value.star_type);
+    copy_validated_semantic_value(data, 0x31F0, value.prime);
+    copy_validated_semantic_value(data, 0x1D54, value.day_colour_index);
+    copy_validated_semantic_value(data, 0x1D50, value.atmosphere_type);
+    copy_validated_semantic_value(data, 0x1D58, value.dusk_colour_index);
+    copy_validated_semantic_value(data, 0x1D5C, value.night_colour_index);
+    copy_validated_semantic_value(data, 0x1D60, value.rainbow_type);
+    copy_validated_semantic_value(data, 0x1D64, value.screen_filter_index);
+    copy_validated_semantic_value(data, 0x1D68, value.storm_frequency);
+    copy_validated_semantic_value(data, 0x1D6C, value.storm_screen_filter_index);
+    copy_validated_semantic_value(data, 0x1D70, value.weather_intensity);
+    copy_validated_semantic_value(data, 0x1D74, value.weather_type);
+    copy_validated_semantic_value(data, 0x3098, value.sea_level);
+    copy_validated_semantic_value(data, 0x31C4, value.high_water_active_frequency);
+    copy_validated_semantic_value(data, 0x31D0, value.water_active_frequency);
+    copy_validated_semantic_value(data, 0x31D4, value.force_continental_noise);
+    copy_validated_semantic_value(data, 0x3438, value.water_colour_index);
+    copy_validated_semantic_value(data, 0x343C, value.foam_emission);
+    copy_validated_semantic_value(data, 0x3440, value.water_murkiness);
+    copy_validated_semantic_value(data, 0x3444, value.water_emission);
+    copy_validated_semantic_value(data, 0x30B8, value.has_sandworms);
+    copy_validated_semantic_value(data, 0x3140, value.planet_seed);
+    copy_validated_semantic_value(data, 0x3148, value.planet_seed_enabled);
+    copy_validated_semantic_value(data, 0x3448, value.building_level);
+    copy_validated_semantic_value(data, 0x344C, value.creature_life);
+    copy_validated_semantic_value(data, 0x3454, value.inhabiting_race);
+    copy_validated_semantic_value(data, 0x3458, value.life);
+    copy_validated_semantic_value(data, 0x345C, value.planet_index);
+    copy_validated_semantic_value(data, 0x3460, value.resource_level);
+    copy_validated_semantic_value(data, 0x396C, value.weather_extreme);
+    copy_validated_semantic_value(data, 0x396D, value.special_fauna);
+    copy_validated_semantic_value(data, 0x39EE, value.has_scrap);
+    copy_validated_semantic_value(data, 0x39EF, value.in_abandoned_system);
+    copy_validated_semantic_value(data, 0x39F0, value.in_empty_system);
+    copy_validated_semantic_value(data, 0x39F1, value.in_gas_giant_system);
+    for (std::size_t difficulty = 0; difficulty < 4; ++difficulty) {
+        copy_validated_semantic_value(
+            data, 0x33D8 + difficulty * 0x18 + 0x14,
+            value.sentinel_levels[difficulty]);
+    }
+    if (!output->diagnostic_capture && !output->appearance_preview_diagnostic &&
+        !output->object_preview_diagnostic && output->survey_bounds.rejects(value)) {
+        value.score_rejected = true;
+        return;
+    }
     std::memcpy(value.hazard_life_support_drain, data + 0x3360,
                 sizeof(value.hazard_life_support_drain));
     std::memcpy(value.hazard_radiation, data + 0x3378,
@@ -1922,11 +2031,6 @@ void capture_planet_semantic(void* owner) {
     copy_runtime_filename(data + 0x3110, value.creature_water_file);
     copy_runtime_filename(data + 0x3150, value.generation_terrain_file);
     copy_runtime_filename(data + 0x3330, value.terrain_file);
-    for (std::size_t difficulty = 0; difficulty < 4; ++difficulty) {
-        value.available = copy_semantic_value(
-            data, 0x33D8 + difficulty * 0x18 + 0x14,
-            value.sentinel_levels[difficulty]) && value.available;
-    }
     for (std::size_t palette = 0; palette < kPlanetPaletteCount; ++palette) {
         std::memcpy(
             value.palette_colours[palette], data + palette * 0x70,
@@ -3445,25 +3549,19 @@ bool copy_generated_dynamic_array(
     return true;
 }
 
-bool parse_planet_positions_request(
-    const std::string& json, GeneratedPlanetPositions& output) {
-    std::string address;
-    std::int32_t galaxy = 0;
-    if (!parse_json_string(json, "portal", address) || address.size() != 12 ||
-        !parse_json_integer(json, "galaxy_index", galaxy) || galaxy < 0 || galaxy > 255) {
-        return false;
-    }
+bool parse_portal_address(
+    std::string address, int& galaxy_index, std::string& normalized,
+    std::uint64_t& packed_address) {
+    if (address.size() != 12) return false;
     int digits[12] = {};
     for (std::size_t index = 0; index < address.size(); ++index) {
         digits[index] = hex_digit(address[index]);
-        if (digits[index] < 0) {
-            return false;
-        }
+        if (digits[index] < 0) return false;
         if (address[index] >= 'a' && address[index] <= 'f') {
             address[index] = static_cast<char>(address[index] - 'a' + 'A');
         }
     }
-    if (digits[0] < 1 || digits[0] > 6) {
+    if (digits[0] < 1 || digits[0] > 6 || galaxy_index < 0 || galaxy_index > 255) {
         return false;
     }
     const std::uint64_t system = static_cast<std::uint64_t>(
@@ -3473,25 +3571,36 @@ bool parse_planet_positions_request(
         (digits[6] << 8) | (digits[7] << 4) | digits[8]);
     const std::uint64_t x = static_cast<std::uint64_t>(
         (digits[9] << 8) | (digits[10] << 4) | digits[11]);
-    output.portal = address;
-    output.galaxy = galaxy;
+    normalized = address;
+    packed_address = x | (z << 12) | (y << 24) |
+        (static_cast<std::uint64_t>(galaxy_index) << 32) | (system << 40);
+    return true;
+}
+
+bool parse_survey_plan(const std::string& json, SurveyPlanOptions& options) {
     bool diagnostic_capture = false;
     if (parse_json_boolean(json, "diagnostic_capture", diagnostic_capture)) {
-        output.diagnostic_capture = diagnostic_capture;
+        options.diagnostic_capture = diagnostic_capture;
     }
     bool appearance_preview_diagnostic = false;
     if (parse_json_boolean(json, "appearance_preview_diagnostic", appearance_preview_diagnostic)) {
-        output.appearance_preview_diagnostic = appearance_preview_diagnostic;
+        options.appearance_preview_diagnostic = appearance_preview_diagnostic;
     }
     bool object_preview_diagnostic = false;
     if (parse_json_boolean(json, "object_preview_diagnostic", object_preview_diagnostic)) {
-        output.object_preview_diagnostic = object_preview_diagnostic;
+        options.object_preview_diagnostic = object_preview_diagnostic;
     }
     std::string plan_schema;
     std::vector<std::int32_t> category_subtypes;
     if (parse_json_string(json, "schema", plan_schema)) {
         if (plan_schema != "stellarry-gnat-runtime-stage-plan-v1") {
             return false;
+        }
+        if (json.find("\"survey_bounds_v1\"") != std::string::npos) {
+            auto& rows = options.survey_bounds.rows;
+            if (!parse_json_integer_array(json, "survey_bounds_v1", rows) ||
+                rows.size() > 32 * SurveyBounds::width || rows.size() % SurveyBounds::width)
+                return false;
         }
         const bool has_category_gate =
             json.find("\"native_category_subtypes\"") != std::string::npos;
@@ -3503,12 +3612,12 @@ bool parse_planet_positions_request(
             if (category_subtypes.size() > 32) {
                 return false;
             }
-            output.category_gate_enabled = true;
+            options.category_gate_enabled = true;
             for (const std::int32_t subtype : category_subtypes) {
                 if (subtype < 0 || subtype >= 32) {
                     return false;
                 }
-                output.category_subtypes[subtype] = true;
+                options.category_subtypes[subtype] = true;
             }
         }
         std::string sha256;
@@ -3518,13 +3627,70 @@ bool parse_planet_positions_request(
                     (value >= 'A' && value <= 'F') ||
                     (value >= 'a' && value <= 'f');
             })) {
-            output.execution_plan_sha256 = sha256;
+            options.execution_plan_sha256 = sha256;
         } else {
             return false;
         }
     }
-    output.packed_address = x | (z << 12) | (y << 24) |
-        (static_cast<std::uint64_t>(galaxy) << 32) | (system << 40);
+    return true;
+}
+
+void apply_survey_plan(
+    GeneratedPlanetPositions& output, const SurveyPlanOptions& options) {
+    output.diagnostic_capture = options.diagnostic_capture;
+    output.appearance_preview_diagnostic = options.appearance_preview_diagnostic;
+    output.object_preview_diagnostic = options.object_preview_diagnostic;
+    output.category_gate_enabled = options.category_gate_enabled;
+    std::memcpy(output.category_subtypes, options.category_subtypes,
+                sizeof(output.category_subtypes));
+    output.execution_plan_sha256 = options.execution_plan_sha256;
+    output.survey_bounds = options.survey_bounds;
+}
+
+bool parse_planet_positions_request(
+    const std::string& json, GeneratedPlanetPositions& output) {
+    std::string address;
+    std::int32_t galaxy = 0;
+    if (!parse_json_string(json, "portal", address) || address.size() != 12 ||
+        !parse_json_integer(json, "galaxy_index", galaxy) || galaxy < 0 || galaxy > 255) {
+        return false;
+    }
+    std::string normalized;
+    std::uint64_t packed_address = 0;
+    if (!parse_portal_address(address, galaxy, normalized, packed_address)) {
+        return false;
+    }
+    SurveyPlanOptions plan;
+    if (!parse_survey_plan(json, plan)) {
+        return false;
+    }
+    output.portal = normalized;
+    output.galaxy = galaxy;
+    output.packed_address = packed_address;
+    apply_survey_plan(output, plan);
+    return true;
+}
+
+bool parse_planet_positions_batch_request(
+    const std::string& json, std::string& batch_id, std::int32_t& galaxy,
+    std::vector<std::string>& portals, SurveyPlanOptions& plan) {
+    if (!parse_json_string(json, "batch_id", batch_id) || batch_id.empty() ||
+        batch_id.size() > 96 ||
+        !parse_json_integer(json, "galaxy_index", galaxy) ||
+        galaxy < 0 || galaxy > 255 ||
+        !parse_json_string_array(json, "portals", portals) ||
+        portals.empty() || portals.size() > 8 ||
+        !parse_survey_plan(json, plan)) {
+        return false;
+    }
+    for (std::string& portal : portals) {
+        std::string normalized;
+        std::uint64_t packed = 0;
+        if (!parse_portal_address(portal, galaxy, normalized, packed) ||
+            normalized != portal) {
+            return false;
+        }
+    }
     return true;
 }
 
@@ -3696,15 +3862,18 @@ bool consume_discovery_request(HMODULE bridge_module) {
         if (manager != 0 && readable_range(manager + g_discovery_record_offset, 8)) {
             const int lookup = g_discovery_record_lookup(
                 reinterpret_cast<void*>(manager + g_discovery_record_offset), &key, &record);
-            // The native UI function alone returns UploadedOther for a null record.
-            // Guard it with an exact-key lookup, otherwise an undiscovered planet lies.
-            if (lookup > 0 && record != nullptr &&
-                readable_range(reinterpret_cast<std::uintptr_t>(record), 64)) {
+            // Keep the exact-key lookup as the upload guard: the native status
+            // function can report UploadedOther for a null record.  Still read
+            // the status for a missing record so a definite native
+            // NOT_UPLOADED result is not downgraded to an endless NO_RECORD.
+            if (lookup > 0) {
                 const int state = g_discovery_ui_status(&key);
                 if (state == 1) {
                     result.status = "NOT_UPLOADED";
                     result.query_state = "NATIVE_NOT_UPLOADED";
-                } else if (state == 2 || state == 4) {
+                } else if (record != nullptr &&
+                           readable_range(reinterpret_cast<std::uintptr_t>(record), 64) &&
+                           (state == 2 || state == 4)) {
                     result.status = "UPLOADED";
                     result.query_state = state == 2 ? "NATIVE_UPLOADED_OTHER" : "NATIVE_UPLOADED";
                 } else {
@@ -3901,14 +4070,7 @@ bool generate_planet_positions_native(
     g_active_generation_output = &output;
     g_public_generation_call = true;
     const ULONGLONG game_call_started = GetTickCount64();
-    const int previous_thread_priority = GetThreadPriority(GetCurrentThread());
-    const bool thread_priority_changed =
-        previous_thread_priority != THREAD_PRIORITY_ERROR_RETURN &&
-        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL) != FALSE;
     g_generate_solar_system(object, output.packed_address, 1);
-    if (thread_priority_changed) {
-        SetThreadPriority(GetCurrentThread(), previous_thread_priority);
-    }
     output.game_call_ms = GetTickCount64() - game_call_started;
     g_public_generation_call = false;
     g_active_generation_output = nullptr;
@@ -4139,7 +4301,7 @@ bool generate_planet_positions_native(
                     reinterpret_cast<const void*>(
                         generation_input + kPrimeInGenerationInputOffset),
                     sizeof(output.planet_is_prime[slot]));
-                if (output.category_rejected[slot]) {
+                if (output.category_rejected[slot] || output.semantics[slot].score_rejected) {
                     std::memset(output.planet_records[slot], 0,
                                 kGeneratedPlanetRecordStride);
                     output.planet_arrays_20[slot].clear();
@@ -4331,9 +4493,10 @@ std::string planet_positions_json(const GeneratedPlanetPositions& output) {
              << ",\"input_discovery_variant\":" << output.planet_input_discovery_variants[slot]
              << ",\"input_star_type\":" << output.planet_input_star_types[slot]
              << ",\"runtime_stage\":\""
-             << (output.category_rejected[slot] ? "CATEGORY_REJECTED" : "FULL_DETAIL")
+             << (output.category_rejected[slot] ? "CATEGORY_REJECTED" :
+                 output.semantics[slot].score_rejected ? "SCORE_REJECTED" : "FULL_DETAIL")
              << "\",\"full_detail_generated\":"
-             << (output.category_rejected[slot] ? "false" : "true");
+             << (output.category_rejected[slot] || output.semantics[slot].score_rejected ? "false" : "true");
         if (output.category_rejected[slot]) {
             // A category-stage rejection has no later semantic, Descriptor or
             // generated-record payload.  Return only the facts required to
@@ -4346,6 +4509,15 @@ std::string planet_positions_json(const GeneratedPlanetPositions& output) {
             continue;
         }
         const auto& semantic = output.semantics[slot];
+        if (semantic.score_rejected) {
+            json << ",\"runtime_semantic_available\":true,\"biome\":" << semantic.biome
+                 << ",\"biome_subtype\":" << semantic.biome_subtype
+                 << ",\"generation_prime\":" << (semantic.prime ? "true" : "false")
+                 << ",\"grass_palette_available\":" << (semantic.grass_palette_available ? "true" : "false")
+                 << ",\"grass_alt_palette_available\":" << (semantic.grass_alt_palette_available ? "true" : "false")
+                 << ",\"descriptor_calls\":[]}";
+            continue;
+        }
         json << ",\"runtime_semantic_available\":"
              << (semantic.available ? "true" : "false");
         if (semantic.available) {
@@ -4633,6 +4805,118 @@ std::string planet_positions_json(const GeneratedPlanetPositions& output) {
     return json.str();
 }
 
+bool consume_planet_positions_batch_request(HMODULE bridge_module) {
+    const std::wstring directory_anchor = log_path(bridge_module);
+    const std::wstring request_path = sibling_path(
+        directory_anchor, kPlanetPositionsBatchRequestFile);
+    const std::wstring response_path = sibling_path(
+        directory_anchor, kPlanetPositionsBatchResponseFile);
+    if (!g_planet_batch.active) {
+        if (!planet_positions_requested(bridge_module) ||
+            InterlockedCompareExchange(&g_planet_positions_request_state, 1, 0) != 0) {
+            return false;
+        }
+        const DWORD attributes = GetFileAttributesW(request_path.c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES ||
+            (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+            InterlockedExchange(&g_planet_positions_request_state, 0);
+            return false;
+        }
+        std::string request;
+        PlanetBatchState parsed;
+        if (!read_small_file(request_path, request) ||
+            !parse_planet_positions_batch_request(
+                request, parsed.batch_id, parsed.galaxy,
+                parsed.portals, parsed.plan)) {
+            append_log(bridge_module, "planet positions batch rejected: invalid request");
+            write_text_atomic(
+                response_path,
+                "{\"schema_version\":3,\"batch\":true,"
+                "\"error\":\"INVALID_REQUEST\"}");
+            DeleteFileW(request_path.c_str());
+            InterlockedExchange(&g_planet_positions_request_state, 0);
+            return true;
+        }
+        parsed.active = true;
+        g_planet_batch = std::move(parsed);
+    }
+
+    // Stay on the game-state thread and process a small frame-bounded batch.
+    // Category rejects cost effectively zero native generation time, so several
+    // can complete in one frame. As soon as a real full-detail generation has
+    // spent the frame budget, stop and continue the batch on the next frame.
+    constexpr double kBatchFrameBudgetMilliseconds = 4.0;
+    const double frame_started = monotonic_milliseconds();
+    while (g_planet_batch.next < g_planet_batch.portals.size()) {
+        const std::string& portal = g_planet_batch.portals[g_planet_batch.next];
+        GeneratedPlanetPositions generated;
+        generated.portal = portal;
+        generated.galaxy = g_planet_batch.galaxy;
+        std::string normalized;
+        std::uint64_t packed_address = 0;
+        if (!parse_portal_address(
+                portal, generated.galaxy, normalized, packed_address)) {
+            g_planet_batch.responses.push_back(
+                "{\"schema_version\":3,\"error\":\"INVALID_REQUEST\"}");
+        } else {
+            generated.packed_address = packed_address;
+            apply_survey_plan(generated, g_planet_batch.plan);
+            std::string generation_failure;
+            if (!generate_planet_positions_native(generated, generation_failure)) {
+                append_log(bridge_module,
+                    "planet positions batch item failed: " + generation_failure);
+                g_planet_batch.responses.push_back(
+                    "{\"schema_version\":3,\"portal\":\"" + portal +
+                    "\",\"error\":\"GAME_RESULT_INVALID\"}");
+            } else {
+                g_planet_batch.responses.push_back(planet_positions_json(generated));
+            }
+        }
+        ++g_planet_batch.next;
+        if (monotonic_milliseconds() - frame_started >=
+            kBatchFrameBudgetMilliseconds) {
+            break;
+        }
+    }
+    if (g_planet_batch.next < g_planet_batch.portals.size()) {
+        return false;
+    }
+
+    std::size_t response_size = 128;
+    for (const std::string& item : g_planet_batch.responses) {
+        response_size += item.size() + 1;
+    }
+    std::string response;
+    response.reserve(response_size);
+    response += "{\"schema_version\":3,\"batch\":true,\"batch_id\":\"";
+    response += g_planet_batch.batch_id;
+    response += "\",\"responses\":[";
+    for (std::size_t index = 0; index < g_planet_batch.responses.size(); ++index) {
+        if (index != 0) response.push_back(',');
+        response += g_planet_batch.responses[index];
+    }
+    response += "]}";
+    const std::size_t completed = g_planet_batch.responses.size();
+    if (!write_text_atomic(response_path, response)) {
+        append_log(bridge_module, "planet positions batch failed: response write failed");
+        InterlockedExchange(&g_planet_positions_request_state, 0);
+        g_planet_batch = PlanetBatchState{};
+        return false;
+    }
+    if (!DeleteFileW(request_path.c_str())) {
+        DeleteFileW(response_path.c_str());
+        append_log(bridge_module, "planet positions batch failed: request consume failed");
+        InterlockedExchange(&g_planet_positions_request_state, 0);
+        g_planet_batch = PlanetBatchState{};
+        return false;
+    }
+    append_log(bridge_module,
+        "planet positions batch consumed; systems=" + std::to_string(completed));
+    InterlockedExchange(&g_planet_positions_request_state, 0);
+    g_planet_batch = PlanetBatchState{};
+    return true;
+}
+
 bool consume_planet_positions_request(HMODULE bridge_module) {
     if (!planet_positions_requested(bridge_module) ||
         InterlockedCompareExchange(&g_planet_positions_request_state, 1, 0) != 0) {
@@ -4713,11 +4997,16 @@ bool consume_survey_release_request(HMODULE bridge_module) {
     g_current_category_slot = -1;
     g_current_category_rejected = false;
     InterlockedExchange(&g_planet_positions_request_state, 0);
+    g_planet_batch = PlanetBatchState{};
 
     DeleteFileW(sibling_path(
         directory_anchor, kPlanetPositionsRequestFile).c_str());
     DeleteFileW(sibling_path(
         directory_anchor, kPlanetPositionsResponseFile).c_str());
+    DeleteFileW(sibling_path(
+        directory_anchor, kPlanetPositionsBatchRequestFile).c_str());
+    DeleteFileW(sibling_path(
+        directory_anchor, kPlanetPositionsBatchResponseFile).c_str());
     const std::wstring response_path = sibling_path(
         directory_anchor, kSurveyReleaseResponseFile);
     const bool written = write_text_atomic(
@@ -7143,12 +7432,29 @@ extern "C" void __fastcall game_state_update_detour(void* self, float time_step)
         (InterlockedIncrement(&g_saved_spawn_probe_frames) % 120) == 0) {
         log_saved_spawn_state("saved spawn probe", g_bridge_module);
     }
-    consume_surface_resolve_request(g_bridge_module);
-    consume_planet_positions_request(g_bridge_module);
-    consume_restore_reload_request(g_bridge_module);
-    consume_survey_release_request(g_bridge_module);
-    consume_discovery_request(g_bridge_module);
-    expire_discovery_requests(g_bridge_module);
+    static thread_local SurveyDispatch dispatch;
+    dispatch.frame(
+        [] { return consume_survey_release_request(g_bridge_module); },
+        [] { return InterlockedCompareExchange(&g_restore_capture_suspended, 0, 0) != 0 ||
+                    InterlockedCompareExchange(&g_restore_load_confirmation_pending, 0, 0) != 0; },
+        [] { return consume_restore_reload_request(g_bridge_module); },
+        [] { return consume_surface_resolve_request(g_bridge_module); },
+        [] {
+            return consume_planet_positions_batch_request(g_bridge_module) ||
+                   consume_planet_positions_request(g_bridge_module);
+        },
+        [] {
+            const bool consumed = consume_discovery_request(g_bridge_module);
+            expire_discovery_requests(g_bridge_module);
+            return consumed;
+        },
+        [] {
+            LARGE_INTEGER counter{}, frequency{};
+            QueryPerformanceFrequency(&frequency);
+            QueryPerformanceCounter(&counter);
+            return 1000.0 * static_cast<double>(counter.QuadPart) /
+                   static_cast<double>(frequency.QuadPart);
+        });
 }
 
 bool install_game_state_probe(HMODULE bridge_module) {
@@ -7245,7 +7551,7 @@ int scan_and_log(HMODULE bridge_module) {
 
 extern "C" __declspec(dllexport) const char* nms170268_bridge_version() {
     if (STELLARRY_GNAT_NMS_CURRENT) {
-        return "179292.stellarry-gnat.survey-native-bridge.candidate-v2";
+        return "179292.stellarry-gnat.survey-native-bridge.batch-v1";
     }
     return STELLARRY_GNAT_NMS700
         ? "178763.stellarry-gnat.restore-only-native-bridge.v1"

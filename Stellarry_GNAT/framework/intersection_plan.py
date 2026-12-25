@@ -11,6 +11,7 @@ from .template_registry import ImportedTemplate
 from .conditions import Conditions, normalized
 from .grade_predicates import lower_grade_predicates
 from .scoring_systems import runtime_fields
+from .score_bounds import compile_bounds
 
 
 _SCORE_OUTPUTS = frozenset({"score", "raw_score", "score_with_grass", "grade"})
@@ -70,6 +71,8 @@ class IntersectionPlan:
     pre_score_gates: tuple[FilterGate, ...]
     post_score_gates: tuple[FilterGate, ...]
     sha256: str
+    score_bounds: tuple[int, ...] = ()
+    excluded_subtypes: tuple[int, ...] = ()
 
     def accepts_before_score(self, context: dict[str, Any]) -> bool:
         return Conditions(context).require_gates(self.pre_score_gates)
@@ -101,6 +104,8 @@ class IntersectionPlan:
             "post_score_gates": [gate.to_dict() for gate in self.post_score_gates],
         }
         native_category_subtypes = _native_category_gate(self.pre_score_gates)
+        if self.score_bounds:
+            request["survey_bounds_v1"] = list(self.score_bounds)
         if selected_categories is not None:
             selected_subtypes = {
                 _LUSH_CATEGORY_SUBTYPES[category]
@@ -113,7 +118,9 @@ class IntersectionPlan:
                 else selected_subtypes.intersection(native_category_subtypes)
             )
         if native_category_subtypes is not None:
-            request["native_category_subtypes"] = native_category_subtypes
+            request["native_category_subtypes"] = [
+                s for s in native_category_subtypes if s not in self.excluded_subtypes
+            ]
         return request
 
 
@@ -170,6 +177,7 @@ def compile_intersection_plan(
     scoring_template: ImportedTemplate,
     filter_template: ImportedTemplate,
     grades=None,
+    minimum_score=None,
 ) -> IntersectionPlan:
     if not filter_template.supports_scoring_profile(scoring_template.id):
         raise ValueError("筛选器与评分版本不匹配，无法建立交集执行计划")
@@ -177,6 +185,11 @@ def compile_intersection_plan(
     gates: list[FilterGate] = []
     bands = grades or scoring_template.data.get("grades", [])
     predicate = normalized(lower_grade_predicates(filter_template.data["rule"], bands))
+    bounds, excluded = compile_bounds(
+        scoring_template.data, predicate,
+        int(minimum_score) if minimum_score is not None else -(2**60),
+        _LUSH_CATEGORY_SUBTYPES,
+    )
     for rule in _root_gates(predicate):
         fields = _fields(rule)
         cost, pass_rate = _estimate(fields)
@@ -200,6 +213,7 @@ def compile_intersection_plan(
     filter_fields = tuple(sorted(_fields(predicate)))
     canonical = json.dumps({
         "template": scoring_template.data, "grades": bands,
+        "minimum_score": minimum_score, "bounds_v1": bounds, "excluded": excluded,
         "scoring_profile_id": scoring_template.id,
         "filter_id": filter_template.id,
         "scoring_fields": scoring_fields,
@@ -208,6 +222,7 @@ def compile_intersection_plan(
         "post": [gate.to_dict() for gate in post],
     }, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return IntersectionPlan(
+        score_bounds=bounds, excluded_subtypes=excluded,
         scoring_profile_id=scoring_template.id,
         filter_id=filter_template.id,
         scoring_fields=scoring_fields,

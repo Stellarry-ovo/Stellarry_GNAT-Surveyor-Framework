@@ -928,7 +928,7 @@ function renderDetail(row, preview = false, broadcast = true) {
   const scoreBreakdownHtml = scoreItems.length ? `<h4 class="detail-section-title">评分明细 · ${esc(generation.score ?? scoreBreakdown?.score ?? "—")} 分</h4><div class="score-groups">${groupedItems}</div>` : "";
   $("#detailContent").innerHTML = `
   ${preview && !row.favorite && !row.detail_available ? '<div class="preview-notice"><i></i><span><b>坐标预览</b>不会自动加入勘测结果；点击星星可保存到收藏夹。</span></div>' : ""}
-  <div class="detail-title-row"><h3 class="detail-title" data-no-translate><span>[${esc(generation.grade || "—")}]</span> ${esc(planetName)}</h3><div class="detail-title-actions"><button id="calibrateUploadStatus" class="button detail-full-button" type="button">校准上传状态</button>${!preview && !row.detail_available ? '<button id="generateFullDetail" class="button detail-full-button" type="button">生成完整信息</button>' : ""}</div></div>
+  <div class="detail-title-row"><h3 class="detail-title" data-no-translate><span>[${esc(generation.grade || "—")}]</span> ${esc(planetName)}</h3><div class="detail-title-actions"><button id="calibrateUploadStatus" class="button detail-full-button" type="button">查询上传状态</button>${!preview && !row.detail_available ? '<button id="generateFullDetail" class="button detail-full-button" type="button">生成完整信息</button>' : ""}</div></div>
   <section class="detail-info-group"><h4 class="detail-section-title">在线发现服务</h4><div class="info-grid">${detailItem("星球上传状态", uploadStatusLabel(generation.planet_upload_evidence === "NATIVE_DISCOVERY_UI_RECORD" ? generation.planet_upload_status : null))}</div></section>
   ${grouped || `<div class="info-grid">${detailItem("传送门坐标", row.portal)}${detailItem("周目", row.galaxy)}${detailItem("星球序号", Number(row.slot) + 1)}${detailItem("评级", generation.grade || "—")}${detailItem("分数", generation.score ?? "—")}${detailItem("星球大小", row.planet_size)}${detailItem("空间位置", position(row.position))}${generation.category ? detailItem("类别", generation.category) : ""}</div>`}
   ${scoreBreakdownHtml}
@@ -945,9 +945,9 @@ function renderDetail(row, preview = false, broadcast = true) {
   $("#calibrateUploadStatus").onclick = async () => {
     const button = $("#calibrateUploadStatus");
     button.disabled = true;
-    button.textContent = "校准中…";
+    button.textContent = "查询中…";
     try {
-      const result = await api("/api/upload-status/calibrate", {
+      const result = await api("/api/upload-status/query", {
         method: "POST", body: JSON.stringify({ portal: row.portal, galaxy: row.galaxy, generation }),
       });
       Object.assign(row.generation, result.fields);
@@ -962,7 +962,7 @@ function renderDetail(row, preview = false, broadcast = true) {
       toast(error.message);
     } finally {
       button.disabled = false;
-      button.textContent = "校准上传状态";
+      button.textContent = "查询上传状态";
       applyRuntimeFeatures();
     }
   };

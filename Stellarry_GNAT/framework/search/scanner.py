@@ -17,6 +17,10 @@ from ...user_data.database import SurveyDatabase
 from .random_address import TimeAddressGenerator, planet_portal
 from .rate_limit import PlanetRateLimit, TARGET_RATE
 
+_CANDIDATE_QUEUE_CAPACITY = 64
+_WRITE_QUEUE_CAPACITY = 64
+_RESERVATION_PREFETCH = 32
+
 
 @dataclass
 class ScanState:
@@ -52,12 +56,14 @@ class SurveyScanner:
                  transform: Callable[[dict[str, Any]], dict[str, Any] | None] | None = None,
                  execution_plan: Callable[[], dict[str, Any]] | None = None,
                  rate_limit: float | None = TARGET_RATE,
-                 batch_transform: Callable | None = None) -> None:
+                 batch_transform: Callable | None = None,
+                 task_snapshot: Callable[[], dict[str, Any]] | None = None) -> None:
         self.database = database
         self.session = session
         self.event = event or (lambda _value: None)
         self.transform = transform or (lambda value: value)
         self.batch_transform = batch_transform
+        self.task_snapshot = task_snapshot
         self.execution_plan = execution_plan
         self.addresses = TimeAddressGenerator()
         self.rate_limit = rate_limit
@@ -68,11 +74,16 @@ class SurveyScanner:
         self._pause = threading.Event()
         self._runtime_pause_ack = threading.Event()
         self._writer_pause_ack = threading.Event()
+        self._discovery_pause_ack = threading.Event()
         self._thread: threading.Thread | None = None
         self._candidate_threads: list[threading.Thread] = []
         self._writer_thread: threading.Thread | None = None
-        self._candidates: queue.Queue[str] = queue.Queue(maxsize=16)
-        self._writes: queue.Queue[WriteItem | None] = queue.Queue(maxsize=16)
+        # Keep enough work queued to hide candidate generation and SQLite
+        # reservation latency behind the single native game call.  Native
+        # generation itself remains strictly serial; these queues only prevent
+        # the dispatcher from waiting on framework-side preparation.
+        self._candidates: queue.Queue[str] = queue.Queue(maxsize=_CANDIDATE_QUEUE_CAPACITY)
+        self._writes: queue.Queue[WriteItem | None] = queue.Queue(maxsize=_WRITE_QUEUE_CAPACITY)
         self._policy = RuntimePolicy(1, 2, 1, "high")
         self._policy_lock = threading.Lock()
         self._monitor: ResourceMonitor | None = None
@@ -82,6 +93,16 @@ class SurveyScanner:
         self._discovery_thread: threading.Thread | None = None
         self.lifecycle = threading.RLock()
         self.finishing = False
+        # Keep candidate preparation from feeding the same coordinate through
+        # the SQLite reservation path repeatedly during one run.  Database
+        # reservation remains the authoritative cross-run guard.
+        self._candidate_seen: set[str] = set()
+        self._candidate_seen_lock = threading.Lock()
+        # Incomplete reservations survive a crash or an interrupted stop.
+        # They are replayed before fresh random candidates so a coordinate
+        # cannot be permanently lost merely because generation was interrupted.
+        self._recovery_systems: queue.Queue[dict[str, Any]] = queue.Queue()
+        self._reserved_candidates: queue.Queue[str] = queue.Queue()
 
     def start(self, galaxy_number: int, multithreading: bool = False) -> None:
         with self.lifecycle:
@@ -108,16 +129,23 @@ class SurveyScanner:
         self._pause.clear()
         self._runtime_pause_ack.clear()
         self._writer_pause_ack.clear()
+        self._discovery_pause_ack.clear()
         self._pause_started = 0.0
         self._paused_total = 0.0
+        galaxy_index = int(galaxy_number) - 1
         # Keep both rolling windows across a fast stop/start.
-        self._candidates = queue.Queue(maxsize=16)
-        self._writes = queue.Queue(maxsize=16)
+        self._candidates = queue.Queue(maxsize=_CANDIDATE_QUEUE_CAPACITY)
+        self._writes = queue.Queue(maxsize=_WRITE_QUEUE_CAPACITY)
+        self._recovery_systems = queue.Queue()
+        for pending in self.database.pending_systems(galaxy_index):
+            self._recovery_systems.put(pending)
+        self._reserved_candidates = queue.Queue()
+        with self._candidate_seen_lock:
+            self._candidate_seen.clear()
         self.state = ScanState(
             running=True, started=time.monotonic(),
             resources=snapshot.json(), policy=policy.json(),
         )
-        galaxy_index = int(galaxy_number) - 1
         worker_capacity = candidate_worker_capacity(
             snapshot.logical_cpus, self._multithreading,
         )
@@ -150,6 +178,18 @@ class SurveyScanner:
             self._finish()
             self.finishing = False
 
+    def _recover_dispatch(self, owner: threading.Thread) -> None:
+        # A failed generation has no UI stop request. Join the owner from
+        # another thread and use exactly the normal release/acknowledgement path.
+        with self.lifecycle:
+            if self._thread is not owner:
+                return
+            try:
+                self.stop()
+            except Exception as error:
+                with self.state.lock:
+                    self.state.error = f"{self.state.error}；{error}"
+
     def _finish(self) -> None:
         had_workers = bool(
             self._thread is not None
@@ -170,14 +210,12 @@ class SurveyScanner:
         discovery = self._discovery_thread
         if discovery and discovery is not threading.current_thread():
             discovery.join(timeout=3)
-        cancel_discovery = getattr(
-            self.session, "cancel_pending_discovery_requests", None,
-        )
-        if callable(cancel_discovery):
-            cancel_discovery()
         if any(worker is not threading.current_thread() and worker.is_alive()
                for worker in (thread, writer, discovery, *self._candidate_threads) if worker is not None):
             raise RuntimeError("勘测线程尚未退出，游戏函数调度仍在释放中")
+        cancel_discovery = getattr(self.session, "cancel_pending_discovery_requests", None)
+        if had_workers and callable(cancel_discovery):
+            cancel_discovery()
         self.database.request_background_checkpoint()
         release = getattr(self.session, "release_survey_dispatch", None)
         if had_workers and callable(release) and self.session.pid is not None:
@@ -201,6 +239,8 @@ class SurveyScanner:
             raise RuntimeError("运行时调用未能及时暂停")
         if not self._writer_pause_ack.wait(5):
             raise RuntimeError("数据库写入未能及时暂停")
+        if not self._discovery_pause_ack.wait(5):
+            raise RuntimeError("上传状态查询未能及时暂停")
 
     def resume(self) -> None:
         if not self.state.running:
@@ -212,11 +252,26 @@ class SurveyScanner:
             self._pause_started = 0.0
             self._runtime_pause_ack.clear()
             self._writer_pause_ack.clear()
+            self._discovery_pause_ack.clear()
             self._pause.clear()
             self.state.paused = False
 
-    def _wait_if_paused(self) -> bool:
+    def _wait_if_paused(self, ack: threading.Event | None = None) -> bool:
         while self._pause.is_set():
+            # Resume and pause can both occur within one sleep interval.
+            # Acknowledge the current pause, even if we never left this loop.
+            if ack is not None:
+                with self.state.lock:
+                    if not self._pause.is_set():
+                        break
+                    if ack is self._writer_pause_ack:
+                        producer_paused = self._runtime_pause_ack.is_set()
+                        if not self._writes.empty():
+                            break
+                        if producer_paused:
+                            ack.set()
+                    else:
+                        ack.set()
             if self._stop.wait(0.1):
                 return False
         return not self._stop.is_set()
@@ -224,12 +279,26 @@ class SurveyScanner:
     def _wait_runtime_if_paused(self) -> bool:
         if not self._pause.is_set():
             return not self._stop.is_set()
-        self._runtime_pause_ack.set()
-        return self._wait_if_paused()
+        return self._wait_if_paused(self._runtime_pause_ack)
 
     def _current_policy(self) -> RuntimePolicy:
         with self._policy_lock:
             return self._policy
+
+    @staticmethod
+    def _native_batch_size(policy: RuntimePolicy, *, paced: bool = False) -> int:
+        """Bound native batch work by the current resource-pressure policy."""
+        if policy.pressure == "high":
+            return 1
+        if policy.pressure == "medium":
+            if paced:
+                return 1
+            return min(4, max(2, policy.batch_size))
+        if paced:
+            # Two systems per batch keep paced bursts below the rolling hard
+            # window while retaining the native batch round-trip savings.
+            return 2
+        return min(8, max(4, policy.batch_size * 2))
 
     def _refresh_policy(self) -> None:
         if self._monitor is None:
@@ -261,6 +330,15 @@ class SurveyScanner:
             for address in self.addresses.next_batch(galaxy_index, min(policy.batch_size, available)):
                 if self._stop.is_set() or self._pause.is_set():
                     break
+                with self._candidate_seen_lock:
+                    if address in self._candidate_seen:
+                        continue
+                    self._candidate_seen.add(address)
+                    # Bound memory for exceptionally long sessions while
+                    # retaining enough history to suppress practical repeats.
+                    if len(self._candidate_seen) > 131072:
+                        self._candidate_seen.clear()
+                        self._candidate_seen.add(address)
                 try:
                     self._candidates.put(address, timeout=0.1)
                 except queue.Full:
@@ -269,7 +347,7 @@ class SurveyScanner:
     def _writer_loop(self) -> None:
         pending: list[WriteItem] = []
         pending_since: float | None = None
-        max_commit_latency = 0.35
+        max_commit_latency = 0.20
 
         def flush_pending() -> None:
             nonlocal pending_since
@@ -290,10 +368,8 @@ class SurveyScanner:
                 if (self._pause.is_set() and self._runtime_pause_ack.is_set()
                         and self._writes.empty()):
                     flush_pending()
-                    self._writer_pause_ack.set()
-                    if not self._wait_if_paused():
+                    if not self._wait_if_paused(self._writer_pause_ack):
                         return
-                    self._writer_pause_ack.clear()
                 timeout = 0.2
                 if pending_since is not None:
                     timeout = max(
@@ -312,7 +388,9 @@ class SurveyScanner:
                 if pending_since is None:
                     pending_since = time.monotonic()
                 if (
-                    len(pending) >= self._current_policy().batch_size
+                    len(pending) >= max(
+                        8, min(32, self._current_policy().batch_size * 4)
+                    )
                     or time.monotonic() - pending_since >= max_commit_latency
                 ):
                     flush_pending()
@@ -321,16 +399,60 @@ class SurveyScanner:
                 self.state.error = f"数据库写入失败：{error}"
             self._stop.set()
 
-    def _next_reserved(self, galaxy_index: int) -> str:
+    def _next_reserved(
+        self,
+        galaxy_index: int,
+        pending_plan: dict[str, Any] | None = None,
+    ) -> tuple[str, str]:
+        try:
+            pending = self._recovery_systems.get_nowait()
+        except queue.Empty:
+            pending = None
+        if pending is not None:
+            address = str(pending["system_portal"])
+            # Refresh the plan snapshot for a resumed task.  The coordinate
+            # remains the same, while current scoring/filter settings are
+            # allowed to evolve between runs.
+            self.database.update_pending_plan(
+                galaxy_index, address, pending_plan or pending.get("pending_plan"),
+                "recovery",
+            )
+            return address, "recovery"
+        try:
+            return self._reserved_candidates.get_nowait(), "random"
+        except queue.Empty:
+            pass
         for _ in range(10000):
             if not self._wait_runtime_if_paused():
                 raise InterruptedError("勘测已停止")
+            batch: list[str] = []
             try:
-                address = self._candidates.get(timeout=0.2)
+                batch.append(self._candidates.get(timeout=0.2))
             except queue.Empty:
                 continue
-            if self.database.reserve(galaxy_index, address):
-                return address
+            # Reserving several candidates in one SQLite transaction removes
+            # a commit from the hot path for every system while keeping every
+            # reserved coordinate durable and recoverable after interruption.
+            target = max(
+                8,
+                min(
+                    _RESERVATION_PREFETCH,
+                    self._current_policy().batch_size * 8,
+                ),
+            )
+            while len(batch) < target:
+                try:
+                    batch.append(self._candidates.get_nowait())
+                except queue.Empty:
+                    break
+            accepted = self.database.reserve_many(
+                galaxy_index, batch, pending_plan=pending_plan,
+                recovery_source="random",
+            )
+            if accepted:
+                for address in accepted[1:]:
+                    self._reserved_candidates.put(address)
+                return accepted[0], "random"
         raise RuntimeError("无法找到未勘测的新坐标")
 
     def _apply_discovery_status(self, result: dict[str, Any]) -> None:
@@ -349,6 +471,8 @@ class SurveyScanner:
 
     def _discovery_loop(self) -> None:
         while not self._stop.wait(0.2):
+            if not self._wait_if_paused(self._discovery_pause_ack):
+                break
             try:
                 for result in self.session.poll_system_upload_statuses():
                     self._apply_discovery_status(result)
@@ -375,79 +499,111 @@ class SurveyScanner:
                     next_resource_refresh = time.monotonic() + 1.0
                 batch_started = time.monotonic()
                 paused_before = self._paused_total
-                system = self._next_reserved(galaxy_index)
-                try:
-                    initial_upload = self.session.request_system_upload_status(
-                        system, galaxy_index,
-                    )
-                except Exception:
-                    initial_upload = {
-                        "system_portal": system, "galaxy_index": galaxy_index,
-                        "status": "PENDING_OR_UNAVAILABLE",
-                        "query_state": "UNAVAILABLE",
-                    }
-                self._apply_discovery_status(initial_upload)
+                if self.rate_limit is not None and not self.limit.before_system(self._stop):
+                    break
                 execution_plan = (
                     self.execution_plan() if self.execution_plan is not None else None
                 )
-                if self.rate_limit is not None and not self.limit.before_system(self._stop):
-                    break
-                requested_at = time.monotonic()
-                generated = self.session.survey_system(
-                    system, galaxy_index, cancel=self._stop,
-                    execution_plan=execution_plan,
+                reservation_plan = {
+                    "execution_plan": execution_plan or {},
+                    "task_snapshot": (
+                        dict(self.task_snapshot() or {})
+                        if self.task_snapshot is not None else {}
+                    ),
+                }
+                batch_mode = bool(
+                    getattr(self.session, "batch_survey_available", False)
+                    and hasattr(self.session, "survey_systems")
                 )
-                returned_at = time.monotonic()
-                generated_positions = generated.get("positions", [])
-                processed_planets = len(generated_positions)
-                if self.rate_limit is not None:
-                    self.limit.system_returned(processed_planets)
+                batch_target = (
+                    self._native_batch_size(
+                        self._current_policy(),
+                        paced=self.rate_limit is not None,
+                    )
+                    if batch_mode else 1
+                )
+                systems: list[str] = []
+                while len(systems) < batch_target:
+                    system, _recovery_source = self._next_reserved(
+                        galaxy_index, reservation_plan,
+                    )
+                    systems.append(system)
+                    if self._stop.is_set():
+                        break
+                if not systems:
+                    break
+                if self._stop.is_set():
+                    raise InterruptedError("勘测已停止")
                 if not self._wait_runtime_if_paused():
                     break
-                if processed_planets == 0:
-                    raise RuntimeError("游戏没有返回有效星球信息")
-                rows = []
-                # Discovery is a display field, not a scoring/filter input.
-                # Count every returned position but only query accepted planets.
-                candidates = [dict(item) for item in generated_positions]
-                transformed = (self.batch_transform(candidates, scorer) if self.batch_transform
-                               else map(self.transform, candidates))
-                for item in transformed:
-                    if item is None:
-                        continue
-                    slot = int(item["slot"])
-                    portal = planet_portal(system, slot)
-                    try:
-                        planet_upload = self.session.request_planet_upload_status(
-                            portal, galaxy_index, item,
-                        )
-                    except Exception:
-                        planet_upload = {}
-                    item.update(planet_upload_fields(planet_upload, portal, galaxy_index))
-                    item.update({
-                        "system_upload_status": initial_upload.get(
-                            "status", "PENDING_OR_UNAVAILABLE"
-                        ),
-                        "system_upload_query_state": initial_upload.get(
-                            "query_state", "PENDING"
-                        ),
-                        "system_upload_checked_at_ns": initial_upload.get(
-                            "checked_at_ns"
-                        ),
-                    })
-                    item = compact_runtime_result(
-                        item,
-                        execution_plan.get("required_fields", ()) if execution_plan else (),
+                requested_at = time.monotonic()
+                if batch_mode and len(systems) > 1:
+                    generated_list = self.session.survey_systems(
+                        systems, galaxy_index, cancel=self._stop,
+                        execution_plan=execution_plan,
                     )
-                    rows.append({
-                        "portal": portal, "slot": slot,
-                        "planet_size": int(item["planet_size"]),
-                        "position": {"x": item["x"], "y": item["y"], "z": item["z"]},
-                        "generation": dict(item),
-                    })
+                else:
+                    generated_list = [self.session.survey_system(
+                        systems[0], galaxy_index, cancel=self._stop,
+                        execution_plan=execution_plan,
+                    )]
+                returned_at = time.monotonic()
+                total_planets = sum(
+                    len(generated.get("positions", []))
+                    for generated in generated_list
+                )
+                if self.rate_limit is not None:
+                    for generated in generated_list:
+                        self.limit.system_returned(len(generated.get("positions", [])))
+                if not self._wait_runtime_if_paused():
+                    break
+                if total_planets == 0:
+                    raise RuntimeError("游戏没有返回有效星球信息")
+                batch_rows: list[tuple[str, list[dict], list[dict]]] = []
+                for system, generated in zip(systems, generated_list):
+                    generated_positions = generated.get("positions", [])
+                    if not generated_positions:
+                        raise RuntimeError("游戏没有返回有效星球信息")
+                    rows: list[dict] = []
+                    # Upload state is intentionally queried only after an
+                    # explicit user request. Status is display-only, so
+                    # discovery lookups do not belong on the generation or
+                    # scoring hot path.
+                    candidates = [dict(item) for item in generated_positions]
+                    transformed = (
+                        self.batch_transform(candidates, scorer)
+                        if self.batch_transform else map(self.transform, candidates)
+                    )
+                    for item in transformed:
+                        if item is None:
+                            continue
+                        if not self._wait_runtime_if_paused():
+                            raise InterruptedError("勘测已停止")
+                        slot = int(item["slot"])
+                        portal = planet_portal(system, slot)
+                        item.update({
+                            "system_upload_status": "PENDING_OR_UNAVAILABLE",
+                            "system_upload_query_state": "NOT_QUERIED",
+                            "system_upload_checked_at_ns": None,
+                            "planet_upload_status": "PENDING_OR_UNAVAILABLE",
+                            "planet_upload_query_state": "NOT_QUERIED",
+                            "planet_upload_checked_at_ns": None,
+                            "planet_upload_evidence": None,
+                        })
+                        item = compact_runtime_result(
+                            item,
+                            execution_plan.get("required_fields", ()) if execution_plan else (),
+                        )
+                        rows.append({
+                            "portal": portal, "slot": slot,
+                            "planet_size": int(item["planet_size"]),
+                            "position": {"x": item["x"], "y": item["y"], "z": item["z"]},
+                            "generation": dict(item),
+                        })
+                    batch_rows.append((system, rows, generated_positions))
                 processed_at = time.monotonic()
                 if self.rate_limit is not None and not self.limit.consume(
-                    processed_planets, self._stop,
+                    total_planets, self._stop,
                     started=batch_started + (self._paused_total - paused_before),
                 ):
                     raise InterruptedError("勘测已停止")
@@ -458,30 +614,35 @@ class SurveyScanner:
                     self.timing["survey"] += returned_at - requested_at
                     self.timing["results"] += processed_at - returned_at
                     self.timing["pace"] += time.monotonic() - processed_at
-                    self.timing["systems"] += 1
+                    self.timing["systems"] += len(systems)
                 if not self._wait_runtime_if_paused():
                     break
                 # A zero-hit system is still fully processed. Persist its
                 # completion so it is not left reserved forever or revisited.
-                while not self._stop.is_set():
-                    try:
-                        self._writes.put((galaxy_index, system, rows), timeout=0.2)
+                for system, rows, _generated_positions in batch_rows:
+                    while not self._stop.is_set():
+                        try:
+                            self._writes.put((galaxy_index, system, rows), timeout=0.2)
+                            break
+                        except queue.Full:
+                            continue
+                    if self._stop.is_set():
                         break
-                    except queue.Full:
-                        continue
                 if self._stop.is_set():
                     raise InterruptedError("勘测已停止")
                 with self.state.lock:
-                    self.state.systems += 1
-                    self.state.planets += processed_planets
+                    self.state.systems += len(systems)
+                    self.state.planets += total_planets
                     elapsed = max(
                         0.001,
                         time.monotonic() - self.state.started - self._paused_total,
                     )
                     self.state.rate = self.state.planets / elapsed
+                    last_system, last_rows, last_positions = batch_rows[-1]
                     self.state.last_portal = (
-                        rows[-1]["portal"] if rows
-                        else planet_portal(system, int(generated_positions[-1]["slot"]))
+                        last_rows[-1]["portal"] if last_rows
+                        else planet_portal(
+                            last_system, int(last_positions[-1]["slot"]))
                     )
                 self.event(self.state.snapshot())
         except InterruptedError:
@@ -490,11 +651,21 @@ class SurveyScanner:
             with self.state.lock:
                 self.state.error = str(error)
         finally:
-            scorer.close()
+            try:
+                scorer.close()
+            except Exception as error:
+                with self.state.lock:
+                    self.state.error = self.state.error or str(error)
             self._stop.set()
             with self.state.lock:
+                recover = bool(self.state.error) and not self.finishing
+                if recover:
+                    self.finishing = True
                 self.state.running = False
                 self.state.paused = False
+            if recover:
+                threading.Thread(target=self._recover_dispatch, args=(threading.current_thread(),),
+                                 name="survey-release", daemon=True).start()
             while True:
                 writer = self._writer_thread
                 if writer is not None and not writer.is_alive():

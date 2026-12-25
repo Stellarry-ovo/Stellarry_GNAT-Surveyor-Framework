@@ -161,7 +161,7 @@ def _colour_family(colour: Any, source_index: int | None = None) -> str | None:
     return "Pink / magenta"
 
 
-def project_runtime_score_flags(item: dict[str, Any]) -> dict[str, Any]:
+def project_runtime_score_flags(item: dict[str, Any], *, colours_ready=False) -> dict[str, Any]:
     """Project only scoring facts proved by the current game Runtime.
 
     A false bit is meaningful only when the same bit is present in
@@ -182,19 +182,27 @@ def project_runtime_score_flags(item: dict[str, Any]) -> dict[str, Any]:
             flags |= bit
         evidence[name] = str(detail)
 
+    if not colours_ready:
+        project_surface_colours(item)
+    _surface_score(item, set_fact)
+    _environment_score(item, set_fact)
+    unresolved = (
+        "grass", "has_moon", "true_moon", "normal_fauna", "tree_1",
+        "tree_2", "treeless", "bubble_climate", "sea_crystals",
+        "light_sand", "black_sand",
+    )
+    item["score_flags"] = flags
+    item["score_flags_known_mask"] = known
+    item["score_flag_unknowns"] = [
+        name for name in unresolved if not known & score_flag_bit(name)
+    ]
+    item["score_flag_evidence"] = evidence
+    return item
+
+
+def project_surface_colours(item):
     biome = _integer(item.get("biome"))
     subtype = _integer(item.get("biome_subtype"))
-    weather = _integer(item.get("weather_index"))
-    storm = _integer(item.get("storm_frequency"))
-    sentinel = _integer(item.get("sentinel_standard_level"))
-    day = _integer(item.get("day_colour_index"))
-    sea_level = item.get("sea_level")
-    water_index = _integer(item.get("water_colour_index"))
-    terrain = _integer(item.get("terrain_setting_index"))
-    conflict = _integer(item.get("conflict_level"))
-    screen_filter = _integer(item.get("screen_filter_index"))
-    planet_size = _integer(item.get("planet_size"))
-
     grass_index: int | None = None
     grass_indices = item.get("grass_colour_indices")
     if (
@@ -240,12 +248,22 @@ def project_runtime_score_flags(item: dict[str, Any]) -> dict[str, Any]:
             sand_colours[0] if sand_colours else None,
             _integer(sand_indices[0]) if sand_indices else None,
         )
+
+
+def _surface_score(item, set_fact):
+    subtype = _integer(item.get("biome_subtype"))
+    indices = item.get("grass_colour_indices")
+    if (_integer(item.get("biome")) == 0 and subtype is not None
+            and item.get("grass_palette_available") is True
+            and isinstance(indices, (list, tuple)) and indices and _integer(indices[0]) is not None):
+        weather = _integer(item.get("weather_index"))
+        green, white, pink = item["is_green_grass"], item["is_white_grass"], item["is_pink_grass"]
+        sand_colours = item.get("sand_colours") or ()
         set_fact(
-            "grass", bool(legacy_flags),
-            f"subtype={subtype}; native_grass_index={grass_index}; "
+            "grass", bool(item["legacy_grass_flags"]),
+            f"subtype={subtype}; native_grass_index={item['grass_source_index']}; "
             f"green={green}; white={white}; pink={pink}",
         )
-
         no_tree_subtype = subtype in {20, 21, 22, 23, 24}
         tree_points: int | None = None
         if white or pink:
@@ -326,6 +344,20 @@ def project_runtime_score_flags(item: dict[str, Any]) -> dict[str, Any]:
                 set_fact("light_sand", light, f"subtype={subtype}")
                 set_fact("black_sand", black, f"subtype={subtype}")
 
+
+def _environment_score(item, set_fact):
+    biome = _integer(item.get("biome"))
+    subtype = _integer(item.get("biome_subtype"))
+    weather = _integer(item.get("weather_index"))
+    storm = _integer(item.get("storm_frequency"))
+    sentinel = _integer(item.get("sentinel_standard_level"))
+    day = _integer(item.get("day_colour_index"))
+    sea_level = item.get("sea_level")
+    water_index = _integer(item.get("water_colour_index"))
+    terrain = _integer(item.get("terrain_setting_index"))
+    conflict = _integer(item.get("conflict_level"))
+    screen_filter = _integer(item.get("screen_filter_index"))
+    planet_size = _integer(item.get("planet_size"))
     set_fact("base", None if biome is None else biome == 0, f"biome={biome}")
     set_fact(
         "stormless",
@@ -405,29 +437,17 @@ def project_runtime_score_flags(item: dict[str, Any]) -> dict[str, Any]:
     if item.get("creature_roles_available") is True:
         roles = item.get("creature_roles") or ()
         if isinstance(roles, (list, tuple)):
-            player_predator = any(
-                isinstance(role, dict)
-                and str(role.get("temperament", "")) == "UI_CREA_DESC_PLAYERPRED"
-                for role in roles
-            )
-            arthropod = any(
-                isinstance(role, dict)
-                and str(role.get("creature_id", "")) == "ARTHROPOD"
-                for role in roles
-            )
-            alien = any(
-                isinstance(role, dict)
-                and (
-                    str(role.get("require_tag", "")) == "ALIEN"
-                    or str(role.get("creature_id", "")) == "PROTOROLLER"
-                )
-                for role in roles
-            )
-            triceratops = any(
-                isinstance(role, dict)
-                and str(role.get("creature_id", "")) == "TRICERATOPS"
-                for role in roles
-            )
+            player_predator = arthropod = alien = triceratops = False
+            for role in roles:
+                if not isinstance(role, dict):
+                    continue
+                creature = str(role.get("creature_id", ""))
+                player_predator = player_predator or str(role.get("temperament", "")) == "UI_CREA_DESC_PLAYERPRED"
+                arthropod = arthropod or creature == "ARTHROPOD"
+                alien = alien or creature == "PROTOROLLER" or str(role.get("require_tag", "")) == "ALIEN"
+                triceratops = triceratops or creature == "TRICERATOPS"
+                if player_predator and arthropod and alien and triceratops:
+                    break
             item.update({
                 "if_has_playerpredator": int(player_predator),
                 "if_has_triceratops": int(triceratops),
@@ -481,19 +501,5 @@ def project_runtime_score_flags(item: dict[str, Any]) -> dict[str, Any]:
             },
             screen_filter,
         )
-
-    unresolved = (
-        "grass", "has_moon", "true_moon", "normal_fauna", "tree_1",
-        "tree_2", "treeless", "bubble_climate", "sea_crystals",
-        "light_sand", "black_sand",
-    )
-    item["score_flags"] = flags
-    item["score_flags_known_mask"] = known
-    item["score_flag_unknowns"] = [
-        name for name in unresolved if not known & score_flag_bit(name)
-    ]
-    item["score_flag_evidence"] = evidence
-    return item
-
 
 __all__ = ["classify_probe_grass", "project_runtime_score_flags"]

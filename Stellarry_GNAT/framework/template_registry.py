@@ -607,7 +607,11 @@ class FrameworkRegistry:
                 # Built-in filters may be grouped by scoring-profile directory.
                 # User imports remain compatible whether they are flat or
                 # grouped in the same way.
-                paths = sorted(folder.rglob("*.txt")) + sorted(folder.rglob("*.json"))
+                # Prefer the normalized JSON template when a legacy TXT file
+                # with the same id is still present.  This lets framework
+                # updates replace older TXT definitions without deleting user
+                # files during migration.
+                paths = sorted(folder.rglob("*.json")) + sorted(folder.rglob("*.txt"))
                 for path in paths:
                     try:
                         item = self.validate_file(path, kind, imported=imported)

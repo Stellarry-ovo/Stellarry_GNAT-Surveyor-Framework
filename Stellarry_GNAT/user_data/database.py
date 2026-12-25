@@ -35,6 +35,8 @@ CREATE TABLE IF NOT EXISTS generated_systems(
   system_portal TEXT NOT NULL,
   reserved_at_ns INTEGER NOT NULL,
   completed INTEGER NOT NULL DEFAULT 0,
+  pending_plan TEXT NOT NULL DEFAULT '{}',
+  recovery_source TEXT NOT NULL DEFAULT '',
   upload_status TEXT NOT NULL DEFAULT 'PENDING_OR_UNAVAILABLE',
   upload_query_state TEXT NOT NULL DEFAULT 'PENDING',
   upload_checked_at_ns INTEGER,
@@ -127,6 +129,8 @@ class SurveyDatabase:
             )
         }
         for name, declaration in (
+            ("pending_plan", "TEXT NOT NULL DEFAULT '{}'"),
+            ("recovery_source", "TEXT NOT NULL DEFAULT ''"),
             ("upload_status", "TEXT NOT NULL DEFAULT 'PENDING_OR_UNAVAILABLE'"),
             ("upload_query_state", "TEXT NOT NULL DEFAULT 'PENDING'"),
             ("upload_checked_at_ns", "INTEGER"),
@@ -209,20 +213,124 @@ class SurveyDatabase:
             self._checkpoint_force = True
             self._checkpoint_condition.notify_all()
 
-    def reserve(self, galaxy_index: int, system_portal: str) -> bool:
+    def reserve(
+        self,
+        galaxy_index: int,
+        system_portal: str,
+        pending_plan: dict[str, Any] | None = None,
+        recovery_source: str = "random",
+    ) -> bool:
         with self._lock:
             try:
                 cursor = self._connection.execute(
                     "INSERT OR IGNORE INTO generated_systems("
-                    "galaxy_index,system_portal,reserved_at_ns,completed) VALUES(?,?,?,0)",
-                    (int(galaxy_index), system_portal, time.time_ns()),
+                    "galaxy_index,system_portal,reserved_at_ns,completed,"
+                    "pending_plan,recovery_source) VALUES(?,?,?,0,?,?)",
+                    (
+                        int(galaxy_index), system_portal, time.time_ns(),
+                        json.dumps(pending_plan or {}, ensure_ascii=False, sort_keys=True),
+                        str(recovery_source or "random"),
+                    ),
                 )
+                inserted = cursor.rowcount == 1
+                if inserted:
+                    self._connection.commit()
+                else:
+                    # A duplicate is a read-only no-op. Avoid an unnecessary
+                    # SQLite commit and checkpoint notification for every
+                    # already-reserved random candidate.
+                    self._connection.rollback()
+            except BaseException:
+                self._connection.rollback()
+                raise
+        if inserted:
+            self._notify_commit()
+        return inserted
+
+    def reserve_many(
+        self,
+        galaxy_index: int,
+        system_portals: list[str],
+        pending_plan: dict[str, Any] | None = None,
+        recovery_source: str = "random",
+    ) -> list[str]:
+        """Reserve a batch in one transaction and return newly inserted portals."""
+        if not system_portals:
+            return []
+        payload = json.dumps(pending_plan or {}, ensure_ascii=False, sort_keys=True)
+        inserted: list[str] = []
+        with self._lock:
+            try:
+                for portal in dict.fromkeys(map(str, system_portals)):
+                    cursor = self._connection.execute(
+                        "INSERT OR IGNORE INTO generated_systems("
+                        "galaxy_index,system_portal,reserved_at_ns,completed,"
+                        "pending_plan,recovery_source) VALUES(?,?,?,0,?,?)",
+                        (
+                            int(galaxy_index), portal, time.time_ns(), payload,
+                            str(recovery_source or "random"),
+                        ),
+                    )
+                    if cursor.rowcount == 1:
+                        inserted.append(portal)
                 self._connection.commit()
             except BaseException:
                 self._connection.rollback()
                 raise
-        self._notify_commit()
-        return cursor.rowcount == 1
+        if inserted:
+            self._notify_commit()
+        return inserted
+
+    def pending_systems(
+        self, galaxy_index: int, limit: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return reservations that never reached a durable completed commit.
+
+        These are intentionally retained across crashes and normal stops.  A
+        later run must retry them before accepting fresh random candidates.
+        """
+        with self._lock:
+            query = (
+                "SELECT system_portal,reserved_at_ns,pending_plan,recovery_source "
+                "FROM generated_systems WHERE galaxy_index=? AND completed=0 "
+                "ORDER BY reserved_at_ns ASC"
+            )
+            parameters: tuple[Any, ...] = (int(galaxy_index),)
+            if limit is not None:
+                query += " LIMIT ?"
+                parameters += (max(1, int(limit)),)
+            rows = self._connection.execute(query, parameters).fetchall()
+        pending: list[dict[str, Any]] = []
+        for portal, reserved_at, plan_json, source in rows:
+            try:
+                plan = json.loads(plan_json or "{}")
+            except (TypeError, ValueError):
+                plan = {}
+            pending.append({
+                "system_portal": str(portal),
+                "reserved_at_ns": int(reserved_at),
+                "pending_plan": plan if isinstance(plan, dict) else {},
+                "recovery_source": str(source or "recovery"),
+            })
+        return pending
+
+    def update_pending_plan(
+        self,
+        galaxy_index: int,
+        system_portal: str,
+        pending_plan: dict[str, Any] | None = None,
+        recovery_source: str = "recovery",
+    ) -> None:
+        with self._lock, self._connection:
+            self._connection.execute(
+                "UPDATE generated_systems SET pending_plan=?,recovery_source=?,"
+                "reserved_at_ns=? WHERE galaxy_index=? AND system_portal=? AND completed=0",
+                (
+                    json.dumps(pending_plan or {}, ensure_ascii=False, sort_keys=True),
+                    str(recovery_source or "recovery"), time.time_ns(),
+                    int(galaxy_index), system_portal,
+                ),
+            )
 
     def commit(self, galaxy_index: int, system_portal: str, planets: list[dict[str, Any]]) -> None:
         self.commit_batch([(galaxy_index, system_portal, planets)])
@@ -263,7 +371,8 @@ class SurveyDatabase:
                         ],
                     )
                     self._connection.execute(
-                        "UPDATE generated_systems SET completed=1 "
+                        "UPDATE generated_systems SET completed=1,pending_plan='{}',"
+                        "recovery_source='' "
                         "WHERE galaxy_index=? AND system_portal=?",
                         (int(galaxy_index), system_portal),
                     )

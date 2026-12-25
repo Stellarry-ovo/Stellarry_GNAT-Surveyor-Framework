@@ -51,3 +51,27 @@ def test_release_instructions_are_current():
         assert "仅作兼容" not in text
         assert "开始二次筛选" in text
         assert "Nromal" in text
+
+
+def test_license_and_usage_notice_are_linked_from_readme():
+    root = Path(__file__).resolve().parents[1]
+    readme = (root / "docs" / "README.md").read_text(encoding="utf-8-sig")
+    assert "[LICENSE](LICENSE)" in readme
+    assert "[USE_NOICE.md](USE_NOICE.md)" in readme
+    assert (root / "LICENSE").is_file()
+    assert (root / "USE_NOICE.md").is_file()
+    assert (root / "docs" / "LICENSE").is_file()
+    assert (root / "docs" / "USE_NOICE.md").is_file()
+
+
+def test_source_release_excludes_local_assistant_and_internal_notes():
+    root = Path(__file__).resolve().parents[1]
+    script = (root / "tools" / "package_source_release.ps1").read_text(
+        encoding="utf-8-sig"
+    )
+    for marker in (
+        "AGENTS.md", "CLAUDE.md", "GEMINI.md", "COPILOT.md", "SKILL.md",
+        ".cursorrules", ".codex", ".claude", ".cursor", "prompts",
+        "handoff", "_tmp", "docs/当前版本.*审计",
+    ):
+        assert marker in script
